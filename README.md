@@ -34,6 +34,8 @@ Note: llama-server runs GGUF Q6_K quantization via Vulkan. vLLM runs FP8 quantiz
 
 ## Launch Flags
 
+Both servers below listen on `0.0.0.0` with no API key, so any host that can reach the port can use them. Use `--host 127.0.0.1` (and an API key) unless other machines need access.
+
 ### llama-server (Vulkan)
 ```bash
 llama-server \
