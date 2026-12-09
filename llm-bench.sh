@@ -49,7 +49,7 @@ do_request() {
     -H "Content-Type: application/json" \
     -d "{
       \"model\": \"${MODEL}\",
-      \"messages\": [{\"role\": \"user\", \"content\": $(python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().strip()))' <<< "$PROMPT")}],
+      \"messages\": [{\"role\": \"user\", \"content\": $(python3 -I -c 'import json,sys; print(json.dumps(sys.stdin.read().strip()))' <<< "$PROMPT")}],
       \"max_tokens\": ${MAX_TOKENS},
       \"stream\": false,
       \"temperature\": 0,
@@ -63,9 +63,9 @@ do_request() {
   elapsed_s=$(echo "scale=3; $elapsed_ms / 1000" | bc)
 
   local prompt_tokens completion_tokens finish_reason tps
-  prompt_tokens=$(echo "$response"     | python3 -c "import json,sys; print(json.load(sys.stdin)['usage']['prompt_tokens'])"      2>/dev/null || echo "0")
-  completion_tokens=$(echo "$response" | python3 -c "import json,sys; print(json.load(sys.stdin)['usage']['completion_tokens'])"  2>/dev/null || echo "0")
-  finish_reason=$(echo "$response"     | python3 -c "import json,sys; print(json.load(sys.stdin)['choices'][0]['finish_reason'])" 2>/dev/null || echo "unknown")
+  prompt_tokens=$(echo "$response"     | python3 -I -c "import json,sys; print(json.load(sys.stdin)['usage']['prompt_tokens'])"      2>/dev/null || echo "0")
+  completion_tokens=$(echo "$response" | python3 -I -c "import json,sys; print(json.load(sys.stdin)['usage']['completion_tokens'])"  2>/dev/null || echo "0")
+  finish_reason=$(echo "$response"     | python3 -I -c "import json,sys; print(json.load(sys.stdin)['choices'][0]['finish_reason'])" 2>/dev/null || echo "unknown")
 
   tps=0
   if [[ "$completion_tokens" -gt 0 ]]; then
@@ -82,7 +82,7 @@ do_request() {
 }
 
 print_summary() {
-  python3 - "$RESULT_FILE" "$BACKEND" <<'PYEOF'
+  python3 -I - "$RESULT_FILE" "$BACKEND" <<'PYEOF'
 import json, sys, statistics
 
 f, backend = sys.argv[1], sys.argv[2]
