@@ -62,10 +62,29 @@ do_request() {
   local elapsed_s
   elapsed_s=$(echo "scale=3; $elapsed_ms / 1000" | bc)
 
+  # The response is untrusted server output: token counts must be plain
+  # integers (they reach shell arithmetic), finish_reason is reduced to
+  # printable characters for the terminal line.
   local prompt_tokens completion_tokens finish_reason tps
-  prompt_tokens=$(echo "$response"     | python3 -I -c "import json,sys; print(json.load(sys.stdin)['usage']['prompt_tokens'])"      2>/dev/null || echo "0")
-  completion_tokens=$(echo "$response" | python3 -I -c "import json,sys; print(json.load(sys.stdin)['usage']['completion_tokens'])"  2>/dev/null || echo "0")
-  finish_reason=$(echo "$response"     | python3 -I -c "import json,sys; print(json.load(sys.stdin)['choices'][0]['finish_reason'])" 2>/dev/null || echo "unknown")
+  read -r prompt_tokens completion_tokens finish_reason < <(printf '%s' "$response" | python3 -I -c '
+import json, sys
+
+def count(v):
+    return v if type(v) is int and 0 <= v < 10**9 else 0
+
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    d = {}
+u = d.get("usage") if isinstance(d, dict) else None
+u = u if isinstance(u, dict) else {}
+try:
+    fr = str(d["choices"][0]["finish_reason"])
+except Exception:
+    fr = "unknown"
+fr = "".join(c for c in fr if c.isprintable() and not c.isspace())[:40] or "unknown"
+print(count(u.get("prompt_tokens")), count(u.get("completion_tokens")), fr)
+')
 
   tps=0
   if [[ "$completion_tokens" -gt 0 ]]; then
@@ -76,7 +95,13 @@ do_request() {
     "$label" "$run_num" "$RUNS" "$prompt_tokens" "$completion_tokens" "$elapsed_s" "$tps" "$finish_reason"
 
   if [[ "$label" != "warmup" ]]; then
-    echo "{\"backend\":\"${BACKEND}\",\"run\":${run_num},\"prompt_tokens\":${prompt_tokens},\"completion_tokens\":${completion_tokens},\"elapsed_ms\":${elapsed_ms},\"tps\":${tps},\"finish_reason\":\"${finish_reason}\"}" \
+    python3 -I -c '
+import json, sys
+b, run, pt, ct, ms, tps, fr = sys.argv[1:]
+print(json.dumps({"backend": b, "run": int(run), "prompt_tokens": int(pt),
+                  "completion_tokens": int(ct), "elapsed_ms": int(ms),
+                  "tps": float(tps), "finish_reason": fr}, separators=(",", ":")))
+' "$BACKEND" "$run_num" "$prompt_tokens" "$completion_tokens" "$elapsed_ms" "$tps" "$finish_reason" \
       >> "$RESULT_FILE"
   fi
 }
