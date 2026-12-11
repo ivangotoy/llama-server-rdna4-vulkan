@@ -216,13 +216,13 @@ do_request() {
   # _ttft_ms comes from the stream reader and is read only in streaming mode.
   local usable prompt_tokens completion_tokens finish_reason server_tps ttft_ms tps
   read -r usable prompt_tokens completion_tokens finish_reason server_tps ttft_ms < <(printf '%s' "$response" | python3 -I -c '
-import json, math, sys
+import json, sys
 
 def count(v):
     return v if type(v) is int and 0 <= v < 10**9 else 0
 
 def rate(v):
-    ok = type(v) in (int, float) and math.isfinite(v) and 0 <= v < 10**7
+    ok = type(v) in (int, float) and 0 <= v < 10**7
     return round(v, 2) if ok else None
 
 def ms(v):

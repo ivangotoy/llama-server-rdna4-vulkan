@@ -27,6 +27,7 @@ Notable changes to `llm-bench.sh`, its tests and this write-up. The project has 
 - Fixed: `llm-bench-compare.sh` reports a file with invalid UTF-8 as a bad result line; before, it ended with a Python error.
 - Fixed: `LLM_BENCH_API_KEY` is not passed on to curl or python3 when the caller has `API_KEY`, `CURL_CFG` or `CURL_AUTH` in its environment.
 - Fixed: an HTTP 401 or 403 from the readiness check stops the run at once and points to `LLM_BENCH_API_KEY`; before, a missing or wrong key looked like a server that was not ready.
+- Fixed: a speed value written as a very long integer (about 400 digits) in a server reply or a result file no longer stops `llm-bench.sh` or `llm-bench-compare.sh` with a Python OverflowError; it is treated like any other out-of-range value. `llm-bench-compare.sh` now also rejects a tps of 10^9 or more.
 
 ## 2026-12-09
 

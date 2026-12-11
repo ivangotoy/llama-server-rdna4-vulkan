@@ -44,11 +44,11 @@ if [[ $RC -eq 0 && $OUT == Usage:* ]]; then ok "--help prints the usage"; else b
 compare "$WORK/c.jsonl" "$WORK/b.jsonl"
 if [[ $RC -eq 0 && $OUT == *"runs=3"*"avg tok/s=3.0  median=2.0"* ]]; then ok "blank lines are skipped; median and average differ"; else bad "blank line / median: $OUT"; fi
 i=0
-for v in NaN -5; do
+for v in NaN -5 Infinity 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000; do
   i=$((i + 1))
   line x 1 "$v" > "$WORK/n$i.jsonl"
   compare "$WORK/a.jsonl" "$WORK/n$i.jsonl"
-  if [[ $RC -ne 0 && $OUT == *"n$i.jsonl:1: tps is not a number"* ]]; then ok "tps $v is an error"; else bad "tps $v: $OUT"; fi
+  if [[ $RC -ne 0 && $OUT == *"n$i.jsonl:1: tps is not a number"* ]]; then ok "tps ${v:0:12} is an error"; else bad "tps ${v:0:12}: $OUT"; fi
 done
 line x 1 0 > "$WORK/z.jsonl"
 compare "$WORK/a.jsonl" "$WORK/z.jsonl"

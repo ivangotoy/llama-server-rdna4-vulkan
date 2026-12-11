@@ -27,7 +27,7 @@ for f in "$1" "$2"; do
 done
 
 python3 -I - "$1" "$2" <<'PYEOF'
-import json, math, statistics, sys
+import json, statistics, sys
 
 def load(path):
     tps, names = [], set()
@@ -40,7 +40,7 @@ def load(path):
                 v = r["tps"]
             except Exception:
                 sys.exit(f"ERROR: {path}:{n}: not an llm-bench.sh result line")
-            if type(v) not in (int, float) or not math.isfinite(v) or v < 0:
+            if type(v) not in (int, float) or not 0 <= v < 10**9:
                 sys.exit(f"ERROR: {path}:{n}: tps is not a number")
             tps.append(float(v))
             names.add(str(r.get("backend", "?")))

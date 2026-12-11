@@ -228,7 +228,7 @@ run no-server-tps "$GOOD"
 got=$(jsonl_get '[x["server_tps"] for x in r]' 2>&1)
 if [[ $got == "[None, None]" ]] && ! grep -q 'Server tok/s' "$CASE_DIR/out"; then ok "server_tps is null when the server does not report it"; else bad "missing timings: $got"; fi
 i=0
-for v in "\"HOME[\$(touch $WORK/marker-tps)]\"" NaN 1e400 true -3; do
+for v in "\"HOME[\$(touch $WORK/marker-tps)]\"" NaN 1e400 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 true -3; do
   i=$((i + 1))
   run "server-tps-bad-$i" "{\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":7},\"choices\":[{\"finish_reason\":\"stop\"}],\"timings\":{\"predicted_per_second\":$v}}"
   got=$(jsonl_get '[x["server_tps"] for x in r]' 2>&1)
