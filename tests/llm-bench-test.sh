@@ -8,6 +8,7 @@ SCRIPT=$(cd "$(dirname "${1:-$HERE/../llm-bench.sh}")" && pwd)/$(basename "${1:-
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin"
+unset LLM_BENCH_HOST LLM_BENCH_PORT LLM_BENCH_MODEL LLM_BENCH_MAX_TOKENS LLM_BENCH_WARMUP LLM_BENCH_PROMPT
 
 # Stub curl: the readiness probe succeeds; a chat request appends "curl" to
 # $CASE_DIR/events, saves its arguments NUL-separated in $CASE_DIR/args and
@@ -153,6 +154,21 @@ if [[ $RC -ne 0 ]] && grep -q 'unknown option: -x' "$CASE_DIR/out" && [[ ! -e $C
 CASE_ENV=(STUB_RC=22)
 run curl-fail "$GOOD"
 if [[ $RC -ne 0 ]] && grep -q 'ERROR: warmup request 1 to http://localhost:8081/v1/chat/completions failed (curl exit 22)' "$CASE_DIR/out"; then ok "a failed request is named with curl's exit code"; else bad "failed request message (rc=$RC)"; fi
+
+# 10. LLM_BENCH_* settings reach the request; bad values stop before any request
+CASE_ENV=(LLM_BENCH_HOST=192.0.2.10 LLM_BENCH_PORT=9000 LLM_BENCH_MODEL=m1 LLM_BENCH_MAX_TOKENS=64 LLM_BENCH_WARMUP=0 "LLM_BENCH_PROMPT=Say hi")
+run env-set "$GOOD"
+got=$(body_get '[a[a.index("-X") + 2], b["model"], b["max_tokens"], b["messages"][0]["content"]]' 2>&1)
+want="['http://192.0.2.10:9000/v1/chat/completions', 'm1', 64, 'Say hi']"
+if [[ $RC -eq 0 && $got == "$want" ]]; then ok "settings reach the request"; else bad "settings in the request: $got (rc=$RC)"; fi
+if [[ $(grep -c '^curl$' "$CASE_DIR/events") == 2 ]]; then ok "LLM_BENCH_WARMUP=0 sends no warmup request"; else bad "warmup count with LLM_BENCH_WARMUP=0"; fi
+i=0
+for bad_env in LLM_BENCH_PORT=80x LLM_BENCH_WARMUP=-1 LLM_BENCH_HOST=a/b; do
+  i=$((i + 1))
+  CASE_ENV=("$bad_env")
+  run "env-bad-$i" "$GOOD"
+  if [[ $RC -ne 0 ]] && grep -q "ERROR: ${bad_env%%=*}" "$CASE_DIR/out" && ! grep -qx curl "$CASE_DIR/events" 2>/dev/null; then ok "$bad_env is rejected"; else bad "$bad_env (rc=$RC)"; fi
+done
 
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]

@@ -94,8 +94,22 @@ bash llm-bench.sh llama 10   # or: bash llm-bench.sh vllm 10
 ```
 
 - First argument: a name for the run (`llama`, `vllm` or any label); it names the output files.
-- Second argument: measured runs (default 10). Two warmup requests run first and are not recorded.
-- The script waits for `http://localhost:8081/v1/models`, then sends each request to `/v1/chat/completions`.
+- Second argument: measured runs (default 10). Warmup requests (default 2) run first and are not recorded.
+- The script waits for `http://<host>:<port>/v1/models`, then sends each request to `/v1/chat/completions`.
+
+Settings (environment variables; the defaults match the benchmark above):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LLM_BENCH_HOST` | `localhost` | server host name or address (IPv6 in brackets) |
+| `LLM_BENCH_PORT` | `8081` | server port |
+| `LLM_BENCH_MODEL` | `qwen3` | model name sent in each request |
+| `LLM_BENCH_MAX_TOKENS` | `512` | max tokens per reply |
+| `LLM_BENCH_WARMUP` | `2` | warmup requests, not recorded |
+| `LLM_BENCH_PROMPT` | Linux memory question | prompt text |
+
+Example: `LLM_BENCH_HOST=192.0.2.10 LLM_BENCH_PORT=8000 bash llm-bench.sh vllm 5`
+
 - `bash llm-bench.sh --help` prints the usage.
 - Needs `bash`, `curl`, `python3` and `bc`.
 

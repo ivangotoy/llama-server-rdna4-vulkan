@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PORT=8081
+HOST="${LLM_BENCH_HOST:-localhost}"
+PORT="${LLM_BENCH_PORT:-8081}"
 BACKEND="${1:-}"
 RUNS="${2:-10}"
-WARMUP=2
+WARMUP="${LLM_BENCH_WARMUP:-2}"
 OUT_DIR="${HOME}/llm-bench-results"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-MODEL="qwen3"
-MAX_TOKENS=512
+MODEL="${LLM_BENCH_MODEL:-qwen3}"
+MAX_TOKENS="${LLM_BENCH_MAX_TOKENS:-512}"
 
-PROMPT="You are a senior Linux systems engineer. Explain in detail how the Linux kernel manages memory pressure: describe the roles of kswapd, direct reclaim, OOM killer, and memory cgroups, and how they interact when a system approaches memory exhaustion. Include specific kernel tunable parameters relevant to each mechanism."
+DEFAULT_PROMPT="You are a senior Linux systems engineer. Explain in detail how the Linux kernel manages memory pressure: describe the roles of kswapd, direct reclaim, OOM killer, and memory cgroups, and how they interact when a system approaches memory exhaustion. Include specific kernel tunable parameters relevant to each mechanism."
+PROMPT="${LLM_BENCH_PROMPT:-$DEFAULT_PROMPT}"
 
 usage() {
   cat <<EOF
@@ -18,9 +20,17 @@ Usage: $0 <llama|vllm|NAME> [runs=10]
        $0 -h | --help
 
 Sends warmup requests and then RUNS measured chat requests to an
-OpenAI-compatible server on http://localhost:${PORT} and writes the
-results to ${OUT_DIR}/NAME_<timestamp>.jsonl plus a summary file.
+OpenAI-compatible server and writes the results to
+${OUT_DIR}/NAME_<timestamp>.jsonl plus a summary file.
 Start the server before running this.
+
+Settings (environment variables, default in brackets):
+  LLM_BENCH_HOST        server host name or address [localhost]
+  LLM_BENCH_PORT        server port [8081]
+  LLM_BENCH_MODEL       model name sent in each request [qwen3]
+  LLM_BENCH_MAX_TOKENS  max tokens per reply [512]
+  LLM_BENCH_WARMUP      warmup requests, not recorded [2]
+  LLM_BENCH_PROMPT      prompt text [built-in Linux memory question]
 EOF
 }
 
@@ -29,6 +39,27 @@ case "$BACKEND" in
   -*) echo "ERROR: unknown option: $BACKEND" >&2; usage >&2; exit 2 ;;
   "") usage; exit 1 ;;
 esac
+
+# need_int NAME VALUE MIN MAX: a setting must be a plain integer in range.
+need_int() {
+  if [[ ! $2 =~ ^[0-9]{1,9}$ ]] || (( 10#$2 < $3 || 10#$2 > $4 )); then
+    echo "ERROR: $1 must be an integer from $3 to $4 (got '$2')" >&2
+    exit 2
+  fi
+}
+need_int LLM_BENCH_PORT "$PORT" 1 65535
+need_int LLM_BENCH_MAX_TOKENS "$MAX_TOKENS" 1 1000000
+need_int LLM_BENCH_WARMUP "$WARMUP" 0 1000
+PORT=$((10#$PORT)) MAX_TOKENS=$((10#$MAX_TOKENS)) WARMUP=$((10#$WARMUP))
+if [[ ! $HOST =~ ^[A-Za-z0-9._-]+$ && ! $HOST =~ ^\[[0-9A-Fa-f:.]+\]$ ]]; then
+  echo "ERROR: LLM_BENCH_HOST must be a host name, an IPv4 address or a bracketed IPv6 address (got '$HOST')" >&2
+  exit 2
+fi
+if [[ -z ${PROMPT//[[:space:]]/} ]]; then
+  echo "ERROR: LLM_BENCH_PROMPT is empty" >&2
+  exit 2
+fi
+BASE_URL="http://${HOST}:${PORT}"
 
 # The request body is built once, before any timing, with json.dumps.
 BODY=$(python3 -I -c '
@@ -46,9 +77,9 @@ SUMMARY_FILE="${OUT_DIR}/${BACKEND}_${TIMESTAMP}_summary.txt"
 
 wait_for_ready() {
   local retries=30
-  echo "Waiting for service on :${PORT}..."
+  echo "Waiting for service at ${BASE_URL}..."
   for ((i=1; i<=retries; i++)); do
-    if curl -sf "http://localhost:${PORT}/v1/models" >/dev/null 2>&1; then
+    if curl -sf "${BASE_URL}/v1/models" >/dev/null 2>&1; then
       echo "Service ready."
       return 0
     fi
@@ -67,11 +98,11 @@ do_request() {
 
   local response rc=0
   response=$(curl -sS -f \
-    -X POST "http://localhost:${PORT}/v1/chat/completions" \
+    -X POST "${BASE_URL}/v1/chat/completions" \
     -H "Content-Type: application/json" \
     --data-binary "$BODY") || rc=$?
   if (( rc != 0 )); then
-    echo "ERROR: ${label} request ${run_num} to http://localhost:${PORT}/v1/chat/completions failed (curl exit ${rc})" >&2
+    echo "ERROR: ${label} request ${run_num} to ${BASE_URL}/v1/chat/completions failed (curl exit ${rc})" >&2
     exit "$rc"
   fi
 
@@ -153,6 +184,7 @@ PYEOF
 
 echo "============================================================"
 echo "  Backend  : ${BACKEND}"
+echo "  Server   : ${BASE_URL}"
 echo "  Runs     : ${RUNS}  (+ ${WARMUP} warmup discarded)"
 echo "  Model    : ${MODEL}"
 echo "  MaxTok   : ${MAX_TOKENS}  |  Temp: 0  |  Seed: 42"
