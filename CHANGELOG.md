@@ -15,6 +15,7 @@ Notable changes to `llm-bench.sh`, its tests and this write-up. The project has 
 - Added: `llm-bench-compare.sh A.jsonl B.jsonl` prints runs, average and median tokens per second of two result files and how much faster A is than B.
 - Added: `LLM_BENCH_STREAM=1` streams each reply and records `ttft_ms` (time to the first token, measured by the client) in the result line and the summary; every result line now has a `ttft_ms` key (`null` without streaming). The default stays non-streamed, as in the measured run.
 - Added: `tests/run-checks.sh` runs every check (bash syntax, shellcheck, tests).
+- Fixed: invalid UTF-8 in a server reply is replaced instead of failing; before, a streamed reply with such a byte ended the run with a Python error reported as a curl failure under a UTF-8 locale.
 - Changed: a reply without a usable `usage.completion_tokens` count (empty, not JSON, HTML, a plain reply while streaming) stops the run with an error naming the request; before, it was recorded as 0 tokens and 0 tok/s and pulled the averages down.
 - Fixed: the readiness check gives up on a try after 5 s and a chat request after 10 s without a connection; before, a server that accepted the connection and never answered made the readiness wait hang.
 - Fixed: warmup lines count up to the number of warmup requests (`[warmup 2/2]`); before, they showed the number of measured runs.

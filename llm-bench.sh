@@ -89,8 +89,8 @@ import json, sys, time
 t0 = int(sys.argv[1])
 first = usage = timings = None
 fr = "unknown"
-for raw in sys.stdin:
-    line = raw.strip()
+for raw in sys.stdin.buffer:
+    line = raw.decode("utf-8", "replace").strip()
     if not line.startswith("data:"):
         continue
     data = line[5:].strip()
@@ -199,7 +199,7 @@ def ms(v):
     return v if type(v) is int and 0 <= v < 10**9 else None
 
 try:
-    d = json.load(sys.stdin)
+    d = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
 except Exception:
     d = {}
 u = d.get("usage") if isinstance(d, dict) else None

@@ -332,5 +332,15 @@ CASE_ENV=(LLM_BENCH_STREAM=1)
 run unusable-stream "$GOOD"
 if [[ $RC -eq 1 ]] && grep -q 'returned no usable reply' "$CASE_DIR/out"; then ok "a plain reply while streaming stops the run"; else bad "plain reply while streaming (rc=$RC)"; fi
 
+
+# 21. invalid UTF-8 in a reply is replaced, not fatal (UTF-8 locale)
+SSE_BAD=$'data: {"choices":[{"index":0,"delta":{"content":"\xff"},"finish_reason":null}]}\n\ndata: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":9}}\n\n'
+CASE_ENV=(LC_ALL=en_US.UTF-8 LLM_BENCH_STREAM=1)
+run bad-utf8-stream "$SSE_BAD"
+if [[ $RC -eq 0 && $(jsonl_get '[x["completion_tokens"] for x in r]' 2>&1) == "[9, 9]" ]]; then ok "a streamed reply with an invalid byte is measured"; else bad "streamed invalid byte (rc=$RC)"; fi
+CASE_ENV=(LC_ALL=en_US.UTF-8)
+run bad-utf8 $'{"choices":[{"message":{"content":"\xff"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":7}}'
+if [[ $RC -eq 0 && $(jsonl_get '[x["completion_tokens"] for x in r]' 2>&1) == "[7, 7]" ]]; then ok "a reply with an invalid byte is measured"; else bad "invalid byte (rc=$RC)"; fi
+
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]
