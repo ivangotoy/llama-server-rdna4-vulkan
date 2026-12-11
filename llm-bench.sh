@@ -18,6 +18,16 @@ if [[ -z "$BACKEND" ]]; then
   exit 1
 fi
 
+# The request body is built once, before any timing, with json.dumps.
+BODY=$(python3 -I -c '
+import json, sys
+model, prompt, max_tokens = sys.argv[1:]
+print(json.dumps({"model": model,
+                  "messages": [{"role": "user", "content": prompt.strip()}],
+                  "max_tokens": int(max_tokens), "stream": False,
+                  "temperature": 0, "seed": 42}))
+' "$MODEL" "$PROMPT" "$MAX_TOKENS")
+
 mkdir -p "$OUT_DIR"
 RESULT_FILE="${OUT_DIR}/${BACKEND}_${TIMESTAMP}.jsonl"
 SUMMARY_FILE="${OUT_DIR}/${BACKEND}_${TIMESTAMP}_summary.txt"
@@ -47,14 +57,7 @@ do_request() {
   response=$(curl -sf \
     -X POST "http://localhost:${PORT}/v1/chat/completions" \
     -H "Content-Type: application/json" \
-    -d "{
-      \"model\": \"${MODEL}\",
-      \"messages\": [{\"role\": \"user\", \"content\": $(python3 -I -c 'import json,sys; print(json.dumps(sys.stdin.read().strip()))' <<< "$PROMPT")}],
-      \"max_tokens\": ${MAX_TOKENS},
-      \"stream\": false,
-      \"temperature\": 0,
-      \"seed\": 42
-    }")
+    --data-binary "$BODY")
 
   t_end=$(date +%s%3N)
 

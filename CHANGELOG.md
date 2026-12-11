@@ -6,6 +6,7 @@ Notable changes to `llm-bench.sh`, its tests and this write-up. The project has 
 
 - Added: `CHANGELOG.md`.
 - Docs: README Usage section (arguments, output files, result fields, tests).
+- Changed: `llm-bench.sh` builds the request body once with `json.dumps` before the runs; the timed window no longer includes a `python3` start per request.
 
 ## 2026-12-09
 

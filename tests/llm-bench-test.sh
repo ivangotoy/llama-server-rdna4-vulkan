@@ -9,31 +9,53 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin"
 
-# Stub curl: the readiness probe succeeds, the chat request prints $STUB_BODY.
+# Stub curl: the readiness probe succeeds; a chat request appends "curl" to
+# $CASE_DIR/events, saves its arguments NUL-separated in $CASE_DIR/args and
+# prints $STUB_BODY.
 cat > "$WORK/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 for a in "$@"; do case $a in */v1/models) exit 0 ;; esac; done
+echo curl >> "$CASE_DIR/events"
+printf '%s\0' "$@" > "$CASE_DIR/args"
 printf '%s' "$STUB_BODY"
 EOF
 printf '#!/bin/sh\nexit 0\n' > "$WORK/bin/sleep"
-chmod 755 "$WORK/bin/curl" "$WORK/bin/sleep"
+# date and python3 append their name to $CASE_DIR/events, then run the real tool.
+for tool in date python3; do
+  real=$(command -v "$tool")
+  {
+    echo '#!/bin/sh'
+    echo "echo $tool >> \"\$CASE_DIR/events\""
+    echo "exec '$real' \"\$@\""
+  } > "$WORK/bin/$tool"
+done
+chmod 755 "$WORK/bin/curl" "$WORK/bin/sleep" "$WORK/bin/date" "$WORK/bin/python3"
 
 PASS=0 FAIL=0
 ok()  { PASS=$((PASS + 1)); echo "ok   - $1"; }
 bad() { FAIL=$((FAIL + 1)); echo "FAIL - $1"; }
 
-# run <case> <body> [cwd] -> runs the script with a fresh HOME, sets RC and CASE_DIR
+# run <case> <body> [args...]: runs the script (default args: llama 2) with a
+# fresh HOME and cwd (RUN_CWD overrides the cwd) and the extra environment in
+# CASE_ENV; sets RC and CASE_DIR, then clears CASE_ENV and RUN_CWD.
+CASE_ENV=()
+RUN_CWD=
 run() {
   CASE_DIR="$WORK/$1"
+  local body=$2
+  shift 2
+  [[ $# -gt 0 ]] || set -- llama 2
   mkdir -p "$CASE_DIR/home" "$CASE_DIR/cwd"
-  ( cd "${3:-$CASE_DIR/cwd}" && HOME="$CASE_DIR/home" PATH="$WORK/bin:$PATH" STUB_BODY="$2" \
-      bash "$SCRIPT" llama 2 ) > "$CASE_DIR/out" 2>&1
+  ( cd "${RUN_CWD:-$CASE_DIR/cwd}" && env "${CASE_ENV[@]}" CASE_DIR="$CASE_DIR" HOME="$CASE_DIR/home" \
+      PATH="$WORK/bin:$PATH" STUB_BODY="$body" bash "$SCRIPT" "$@" ) > "$CASE_DIR/out" 2>&1
   RC=$?
+  CASE_ENV=()
+  RUN_CWD=
 }
 
-# jsonl_ok <dir>: every result line is a JSON object without duplicate keys
+# jsonl_ok <dir> [lines=2]: every result line is a JSON object without duplicate keys
 jsonl_ok() {
-  python3 -I - "$1"/home/llm-bench-results/*.jsonl <<'PYEOF'
+  python3 -I - "${2:-2}" "$1"/home/llm-bench-results/*.jsonl <<'PYEOF'
 import json, sys
 def pairs(p):
     keys = [k for k, _ in p]
@@ -41,11 +63,32 @@ def pairs(p):
         raise ValueError("duplicate key")
     return dict(p)
 n = 0
-for f in sys.argv[1:]:
+for f in sys.argv[2:]:
     for line in open(f):
         json.loads(line, object_pairs_hook=pairs)
         n += 1
-sys.exit(0 if n == 2 else 1)
+sys.exit(0 if n == int(sys.argv[1]) else 1)
+PYEOF
+}
+
+# jsonl_get <expr>: prints a Python expression over the result lines (list r)
+jsonl_get() {
+  python3 -I - "$1" "$CASE_DIR"/home/llm-bench-results/*.jsonl <<'PYEOF'
+import json, sys
+r = [json.loads(l) for f in sys.argv[2:] for l in open(f)]
+print(eval(sys.argv[1], {"r": r}))
+PYEOF
+}
+
+# body_get <expr>: prints a Python expression over the last chat request:
+# its curl arguments (list a) and JSON body (dict b)
+body_get() {
+  python3 -I - "$1" "$CASE_DIR/args" <<'PYEOF'
+import json, sys
+a = open(sys.argv[2]).read().split("\0")[:-1]
+i = next(i for i, x in enumerate(a) if x in ("-d", "--data", "--data-binary"))
+b = json.loads(a[i + 1])
+print(eval(sys.argv[1], {"a": a, "b": b}))
 PYEOF
 }
 
@@ -81,8 +124,18 @@ PLANT="$WORK/planted"; M="$WORK/marker-planted"
 mkdir -p "$PLANT"
 printf 'import os\nopen(%s, "w").close()\nfrom importlib import import_module\n' "'$M'" > "$PLANT/json.py"
 cp "$PLANT/json.py" "$PLANT/statistics.py"
-run planted-cwd "$GOOD" "$PLANT"
+RUN_CWD=$PLANT
+run planted-cwd "$GOOD"
 if [[ ! -e $M ]]; then ok "modules in the working directory are not imported"; else bad "planted module in the working directory was imported"; fi
+
+# 7. the request body is built before the timer starts: the call right before
+#    every chat request is the timer's date, not a python3 run
+run timing "$GOOD"
+before=$(awk '$0 == "curl" {print p} {p = $0}' "$CASE_DIR/events" | sort -u | tr '\n' ' ')
+if [[ $RC -eq 0 && $before == "date " ]]; then ok "nothing but the timer runs between timer start and request"; else bad "calls right before the request: ${before}(rc=$RC)"; fi
+got=$(body_get '[b["model"], b["max_tokens"], b["stream"], b["temperature"], b["seed"], b["messages"][0]["content"][:24]]' 2>&1)
+want="['qwen3', 512, False, 0, 42, 'You are a senior Linux s']"
+if [[ $got == "$want" ]]; then ok "request body carries model, limits and prompt"; else bad "request body: $got"; fi
 
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]
