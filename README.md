@@ -125,12 +125,13 @@ Compare two result files (tokens per second; the difference is stated in percent
 bash llm-bench-compare.sh ~/llm-bench-results/llama_<timestamp>.jsonl ~/llm-bench-results/vllm_<timestamp>.jsonl
 ```
 
-Tests (stub server, no GPU needed):
+Checks (bash syntax, shellcheck and the stub-server tests; no GPU needed):
 
 ```bash
-bash tests/llm-bench-test.sh
-bash tests/llm-bench-compare-test.sh
+bash tests/run-checks.sh
 ```
+
+`.forgejo/workflows/tests.yml` runs the same checks on every push to `main` when a Forgejo Actions runner serves this repository.
 
 ---
 
