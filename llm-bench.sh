@@ -65,11 +65,15 @@ do_request() {
   local t_start t_end
   t_start=$(date +%s%3N)
 
-  local response
-  response=$(curl -sf \
+  local response rc=0
+  response=$(curl -sS -f \
     -X POST "http://localhost:${PORT}/v1/chat/completions" \
     -H "Content-Type: application/json" \
-    --data-binary "$BODY")
+    --data-binary "$BODY") || rc=$?
+  if (( rc != 0 )); then
+    echo "ERROR: ${label} request ${run_num} to http://localhost:${PORT}/v1/chat/completions failed (curl exit ${rc})" >&2
+    exit "$rc"
+  fi
 
   t_end=$(date +%s%3N)
 

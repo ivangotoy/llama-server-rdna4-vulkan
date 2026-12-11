@@ -11,12 +11,16 @@ mkdir -p "$WORK/bin"
 
 # Stub curl: the readiness probe succeeds; a chat request appends "curl" to
 # $CASE_DIR/events, saves its arguments NUL-separated in $CASE_DIR/args and
-# prints $STUB_BODY.
+# prints $STUB_BODY (or fails with exit code $STUB_RC when that is set).
 cat > "$WORK/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 for a in "$@"; do case $a in */v1/models) exit 0 ;; esac; done
 echo curl >> "$CASE_DIR/events"
 printf '%s\0' "$@" > "$CASE_DIR/args"
+if [[ -n ${STUB_RC:-} ]]; then
+  echo "curl: (22) The requested URL returned error: 500" >&2
+  exit "$STUB_RC"
+fi
 printf '%s' "$STUB_BODY"
 EOF
 printf '#!/bin/sh\nexit 0\n' > "$WORK/bin/sleep"
@@ -144,6 +148,11 @@ for opt in -h --help; do
 done
 run bad-option "$GOOD" -x
 if [[ $RC -ne 0 ]] && grep -q 'unknown option: -x' "$CASE_DIR/out" && [[ ! -e $CASE_DIR/home/llm-bench-results ]]; then ok "an unknown option is rejected"; else bad "unknown option (rc=$RC)"; fi
+
+# 9. a failed request names the request and curl's exit code
+CASE_ENV=(STUB_RC=22)
+run curl-fail "$GOOD"
+if [[ $RC -ne 0 ]] && grep -q 'ERROR: warmup request 1 to http://localhost:8081/v1/chat/completions failed (curl exit 22)' "$CASE_DIR/out"; then ok "a failed request is named with curl's exit code"; else bad "failed request message (rc=$RC)"; fi
 
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]

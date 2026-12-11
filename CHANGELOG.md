@@ -8,6 +8,7 @@ Notable changes to `llm-bench.sh`, its tests and this write-up. The project has 
 - Docs: README Usage section (arguments, output files, result fields, tests).
 - Changed: `llm-bench.sh` builds the request body once with `json.dumps` before the runs; the timed window no longer includes a `python3` start per request.
 - Added: `llm-bench.sh -h` / `--help` prints the usage; an unknown option is an error (before, `-h` ran a benchmark named `-h`).
+- Changed: when a request fails, `llm-bench.sh` prints which request failed, the URL and curl's error and exit code (before, it stopped with no message).
 
 ## 2026-12-09
 
