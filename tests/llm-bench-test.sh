@@ -124,6 +124,7 @@ GOOD='{"usage":{"prompt_tokens":5,"completion_tokens":7},"choices":[{"finish_rea
 # 1. normal response
 run normal "$GOOD"
 if [[ $RC -eq 0 ]] && jsonl_ok "$CASE_DIR"; then ok "normal run writes 2 valid result lines"; else bad "normal run (rc=$RC)"; fi
+if [[ $(grep -c '^curl$' "$CASE_DIR/events") == 4 ]]; then ok "2 warmup and 2 measured requests by default"; else bad "request count by default"; fi
 
 # 2-3. a server that returns shell code in a token count must not run it
 for field in completion_tokens prompt_tokens; do
@@ -163,6 +164,7 @@ if [[ $RC -eq 0 && $before == "date " ]]; then ok "nothing but the timer runs be
 got=$(body_get '[b["model"], b["max_tokens"], b["stream"], b["temperature"], b["seed"], b["messages"][0]["content"][:24]]' 2>&1)
 want="['qwen3', 512, False, 0, 42, 'You are a senior Linux s']"
 if [[ $got == "$want" ]]; then ok "request body carries model, limits and prompt"; else bad "request body: $got"; fi
+if [[ $(body_get '"-f" in a' 2>&1) == True ]]; then ok "a non-streamed request fails on an HTTP error (curl -f)"; else bad "curl -f missing"; fi
 
 # 8. -h and --help print the usage and run nothing; an unknown option is an error
 for opt in -h --help; do
@@ -185,7 +187,7 @@ want="['http://192.0.2.10:9000/v1/chat/completions', 'm1', 64, 'Say hi']"
 if [[ $RC -eq 0 && $got == "$want" ]]; then ok "settings reach the request"; else bad "settings in the request: $got (rc=$RC)"; fi
 if [[ $(grep -c '^curl$' "$CASE_DIR/events") == 2 ]]; then ok "LLM_BENCH_WARMUP=0 sends no warmup request"; else bad "warmup count with LLM_BENCH_WARMUP=0"; fi
 i=0
-for bad_env in LLM_BENCH_PORT=80x LLM_BENCH_WARMUP=-1 LLM_BENCH_HOST=a/b; do
+for bad_env in LLM_BENCH_PORT=80x LLM_BENCH_WARMUP=-1 LLM_BENCH_HOST=a/b LLM_BENCH_PORT=70000 LLM_BENCH_MAX_TOKENS=0 "LLM_BENCH_PROMPT=  "; do
   i=$((i + 1))
   CASE_ENV=("$bad_env")
   run "env-bad-$i" "$GOOD"
@@ -224,8 +226,8 @@ CASE_ENV=(LLM_BENCH_STREAM=1)
 run stream "$SSE"
 got=$(jsonl_get '[(x["completion_tokens"], x["finish_reason"], x["server_tps"], type(x["ttft_ms"]) is int and x["ttft_ms"] >= 0) for x in r]' 2>&1)
 if [[ $RC -eq 0 && $got == "[(9, 'length', 50.5, True), (9, 'length', 50.5, True)]" ]] && grep -q 'TTFT (ms)' "$CASE_DIR/out"; then ok "streamed reply gives counts, speed and ttft_ms"; else bad "stream: $got (rc=$RC)"; fi
-got=$(body_get '[b["stream"], b["stream_options"], "-N" in a]' 2>&1)
-if [[ $got == "[True, {'include_usage': True}, True]" ]]; then ok "streaming request asks for usage and is not buffered"; else bad "stream request: $got"; fi
+got=$(body_get '[b["stream"], b["stream_options"], "-N" in a, "-f" in a]' 2>&1)
+if [[ $got == "[True, {'include_usage': True}, True, True]" ]]; then ok "streaming request asks for usage and is not buffered"; else bad "stream request: $got"; fi
 run no-stream-ttft '{"usage":{"prompt_tokens":5,"completion_tokens":7},"choices":[{"finish_reason":"stop"}],"_ttft_ms":5}'
 got=$(jsonl_get '[x["ttft_ms"] for x in r]' 2>&1)
 if [[ $RC -eq 0 && $got == "[None, None]" ]] && ! grep -q 'TTFT' "$CASE_DIR/out"; then ok "without streaming ttft_ms is null, whatever the server sends"; else bad "non-stream ttft_ms: $got"; fi
@@ -235,6 +237,27 @@ if [[ $RC -ne 0 ]] && grep -q 'ERROR: warmup request 1 to .* failed (curl exit 2
 CASE_ENV=(LLM_BENCH_STREAM=yes)
 run stream-bad "$GOOD"
 if [[ $RC -ne 0 ]] && grep -q 'ERROR: LLM_BENCH_STREAM' "$CASE_DIR/out"; then ok "LLM_BENCH_STREAM=yes is rejected"; else bad "LLM_BENCH_STREAM=yes (rc=$RC)"; fi
+
+
+# 14. edge cases of the settings, the reply and the exit code
+CASE_ENV=("LLM_BENCH_HOST=[2001:db8::1]" LLM_BENCH_PORT=08081 $'LLM_BENCH_PROMPT=  Say hi \n')
+run env-edge "$GOOD"
+got=$(body_get '[a[a.index("-X") + 2], b["messages"][0]["content"]]' 2>&1)
+want="['http://[2001:db8::1]:8081/v1/chat/completions', 'Say hi']"
+if [[ $RC -eq 0 && $got == "$want" ]]; then ok "bracketed IPv6 host, leading-zero port and padded prompt"; else bad "edge settings: $got (rc=$RC)"; fi
+CASE_ENV=(STUB_RC=7)
+run curl-rc "$GOOD"
+if [[ $RC -eq 7 ]]; then ok "the run exits with curl's exit code"; else bad "exit code after curl exit 7: $RC"; fi
+run count-bounds '{"usage":{"prompt_tokens":-1,"completion_tokens":7},"choices":[{"finish_reason":"st\u001bop x"}]}'
+got=$(jsonl_get '[(x["prompt_tokens"], x["finish_reason"]) for x in r]' 2>&1)
+if [[ $RC -eq 0 && $got == "[(0, 'stopx'), (0, 'stopx')]" ]]; then ok "a negative count becomes 0, finish_reason keeps printable characters only"; else bad "count bounds / finish_reason: $got (rc=$RC)"; fi
+PLANT2="$WORK/planted-stream"; M2="$WORK/marker-planted-stream"
+mkdir -p "$PLANT2"
+printf 'open(%s, "w").close()\n' "'$M2'" > "$PLANT2/json.py"
+RUN_CWD=$PLANT2
+CASE_ENV=(LLM_BENCH_STREAM=1)
+run planted-stream "$SSE"
+if [[ ! -e $M2 ]]; then ok "the stream reader does not import modules from the working directory"; else bad "planted module imported by the stream reader"; fi
 
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]

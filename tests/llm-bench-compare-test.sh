@@ -38,5 +38,25 @@ if [[ $RC -ne 0 && $OUT == *"no result lines"* ]]; then ok "an empty file is an 
 compare --help
 if [[ $RC -eq 0 && $OUT == Usage:* ]]; then ok "--help prints the usage"; else bad "--help: $OUT"; fi
 
+
+# 8. edge cases: blank lines, median, bad numbers, B average 0, argument count, a directory
+{ line x 1 1.0; echo; line x 2 2.0; line x 3 6.0; } > "$WORK/c.jsonl"
+compare "$WORK/c.jsonl" "$WORK/b.jsonl"
+if [[ $RC -eq 0 && $OUT == *"runs=3"*"avg tok/s=3.0  median=2.0"* ]]; then ok "blank lines are skipped; median and average differ"; else bad "blank line / median: $OUT"; fi
+i=0
+for v in NaN -5; do
+  i=$((i + 1))
+  line x 1 "$v" > "$WORK/n$i.jsonl"
+  compare "$WORK/a.jsonl" "$WORK/n$i.jsonl"
+  if [[ $RC -ne 0 && $OUT == *"n$i.jsonl:1: tps is not a number"* ]]; then ok "tps $v is an error"; else bad "tps $v: $OUT"; fi
+done
+line x 1 0 > "$WORK/z.jsonl"
+compare "$WORK/a.jsonl" "$WORK/z.jsonl"
+if [[ $RC -ne 0 && $OUT == *"B has an average of 0 tok/s"* ]]; then ok "B with average 0 is an error"; else bad "B average 0: $OUT"; fi
+compare "$WORK/a.jsonl" "$WORK/b.jsonl" "$WORK/a.jsonl"
+if [[ $RC -eq 1 && $OUT == Usage:* ]]; then ok "three arguments print the usage"; else bad "three arguments: $OUT"; fi
+compare "$WORK" "$WORK/b.jsonl"
+if [[ $RC -ne 0 && $OUT == *"cannot read"* ]]; then ok "a directory is an error"; else bad "directory: $OUT"; fi
+
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]
