@@ -13,6 +13,10 @@ MAX_TOKENS="${LLM_BENCH_MAX_TOKENS:-512}"
 DEFAULT_PROMPT="You are a senior Linux systems engineer. Explain in detail how the Linux kernel manages memory pressure: describe the roles of kswapd, direct reclaim, OOM killer, and memory cgroups, and how they interact when a system approaches memory exhaustion. Include specific kernel tunable parameters relevant to each mechanism."
 PROMPT="${LLM_BENCH_PROMPT:-$DEFAULT_PROMPT}"
 STREAM="${LLM_BENCH_STREAM:-0}"
+# The key stays a shell variable: it is not passed on in the environment
+# of curl or python3, and reaches curl only as a config on stdin.
+API_KEY="${LLM_BENCH_API_KEY:-}"
+unset LLM_BENCH_API_KEY
 
 usage() {
   cat <<EOF
@@ -32,6 +36,7 @@ Settings (environment variables, default in brackets):
   LLM_BENCH_WARMUP      warmup requests, not recorded [2]
   LLM_BENCH_PROMPT      prompt text [built-in Linux memory question]
   LLM_BENCH_STREAM      1 = stream the reply and record the time to the first token [0]
+  LLM_BENCH_API_KEY     API key, sent as an Authorization: Bearer header [none]
 EOF
 }
 
@@ -71,6 +76,17 @@ for tool in curl python3 bc date; do
     exit 1
   fi
 done
+if [[ $API_KEY == *[![:graph:]]* || $API_KEY == *[\"\\]* ]]; then
+  echo "ERROR: LLM_BENCH_API_KEY must be printable characters without spaces, quotes or backslashes" >&2
+  exit 2
+fi
+# curl reads the header from a config on stdin (-K -), so the key is not in
+# its arguments; with no key curl gets no -K and ignores stdin.
+CURL_AUTH=() CURL_CFG=
+if [[ -n $API_KEY ]]; then
+  CURL_AUTH=(-K -)
+  CURL_CFG="header = \"Authorization: Bearer ${API_KEY}\""
+fi
 BASE_URL="http://${HOST}:${PORT}"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 
@@ -142,7 +158,7 @@ wait_for_ready() {
   local retries=30
   echo "Waiting for service at ${BASE_URL}..."
   for ((i=1; i<=retries; i++)); do
-    if curl -sf --connect-timeout 5 --max-time 5 "${BASE_URL}/v1/models" >/dev/null 2>&1; then
+    if curl "${CURL_AUTH[@]}" -sf --connect-timeout 5 --max-time 5 "${BASE_URL}/v1/models" <<<"$CURL_CFG" >/dev/null 2>&1; then
       echo "Service ready."
       return 0
     fi
@@ -163,15 +179,15 @@ do_request() {
   local response rc=0
   if [[ $STREAM == 1 ]]; then
     # -N hands each event on at once so the reader sees the first token when it arrives.
-    response=$(curl -sS -f -N --connect-timeout 10 \
+    response=$(curl "${CURL_AUTH[@]}" -sS -f -N --connect-timeout 10 \
       -X POST "${BASE_URL}/v1/chat/completions" \
       -H "Content-Type: application/json" \
-      --data-binary "$BODY" | python3 -I -c "$SSE_READER" "$t_start") || rc=$?
+      --data-binary "$BODY" <<<"$CURL_CFG" | python3 -I -c "$SSE_READER" "$t_start") || rc=$?
   else
-    response=$(curl -sS -f --connect-timeout 10 \
+    response=$(curl "${CURL_AUTH[@]}" -sS -f --connect-timeout 10 \
       -X POST "${BASE_URL}/v1/chat/completions" \
       -H "Content-Type: application/json" \
-      --data-binary "$BODY") || rc=$?
+      --data-binary "$BODY" <<<"$CURL_CFG") || rc=$?
   fi
   if (( rc != 0 )); then
     echo "ERROR: ${label} request ${run_num} to ${BASE_URL}/v1/chat/completions failed (curl exit ${rc})" >&2

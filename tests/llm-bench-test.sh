@@ -8,7 +8,7 @@ SCRIPT=$(cd "$(dirname "${1:-$HERE/../llm-bench.sh}")" && pwd)/$(basename "${1:-
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin"
-unset LLM_BENCH_HOST LLM_BENCH_PORT LLM_BENCH_MODEL LLM_BENCH_MAX_TOKENS LLM_BENCH_WARMUP LLM_BENCH_PROMPT LLM_BENCH_STREAM
+unset LLM_BENCH_HOST LLM_BENCH_PORT LLM_BENCH_MODEL LLM_BENCH_MAX_TOKENS LLM_BENCH_WARMUP LLM_BENCH_PROMPT LLM_BENCH_STREAM LLM_BENCH_API_KEY
 
 # Stub curl: the readiness probe succeeds; a chat request appends "curl" to
 # $CASE_DIR/events, saves its arguments NUL-separated in $CASE_DIR/args and
@@ -16,7 +16,9 @@ unset LLM_BENCH_HOST LLM_BENCH_PORT LLM_BENCH_MODEL LLM_BENCH_MAX_TOKENS LLM_BEN
 # STUB_SEQ="10 20 ..." gives the Nth request that many completion tokens.
 cat > "$WORK/bin/curl" <<'EOF'
 #!/usr/bin/env bash
+# With -K - the config on stdin is saved to cfg-models / cfg-chat.
 for a in "$@"; do case $a in */v1/models)
+  [[ " $* " == *" -K - "* ]] && cat > "$CASE_DIR/cfg-models"
   # STUB_HANG: the readiness probe never answers unless curl has --max-time
   if [[ -n ${STUB_HANG:-} ]]; then
     for b in "$@"; do [[ $b == --max-time ]] && exit 28; done
@@ -25,6 +27,8 @@ for a in "$@"; do case $a in */v1/models)
   exit 0 ;; esac; done
 echo curl >> "$CASE_DIR/events"
 printf '%s\0' "$@" > "$CASE_DIR/args"
+env > "$CASE_DIR/curl-env"
+[[ " $* " == *" -K - "* ]] && cat > "$CASE_DIR/cfg-chat"
 if [[ -n ${STUB_RC:-} ]]; then
   echo "curl: (22) The requested URL returned error: 500" >&2
   exit "$STUB_RC"
@@ -355,6 +359,25 @@ if [[ $RC -eq 0 && $(jsonl_get '[x["completion_tokens"] for x in r]' 2>&1) == "[
 RUN_PATH="$WORK/nobc"
 run no-bc "$GOOD"
 if [[ $RC -eq 1 ]] && grep -q 'ERROR: bc is needed but was not found in PATH' "$CASE_DIR/out" && ! grep -qx curl "$CASE_DIR/events" 2>/dev/null; then ok "a missing bc stops the run before any request"; else bad "missing bc (rc=$RC)"; fi
+
+
+# 23. LLM_BENCH_API_KEY reaches curl as a config on stdin, never in its arguments or environment
+want='header = "Authorization: Bearer sk-test-0123"'
+for s in 0 1; do
+  CASE_ENV=(LLM_BENCH_API_KEY=sk-test-0123 "LLM_BENCH_STREAM=$s")
+  if [[ $s == 1 ]]; then run "api-key-$s" "$SSE"; else run "api-key-$s" "$GOOD"; fi
+  if [[ $RC -eq 0 && $(cat "$CASE_DIR/cfg-chat" 2>&1) == "$want" && $(cat "$CASE_DIR/cfg-models" 2>&1) == "$want" ]] \
+    && ! grep -aq sk-test-0123 "$CASE_DIR/args" "$CASE_DIR/curl-env"; then ok "API key sent on stdin only (stream=$s)"; else bad "API key (stream=$s, rc=$RC)"; fi
+done
+run no-key "$GOOD"
+if [[ ! -e $CASE_DIR/cfg-chat && $(body_get '"-K" in a' 2>&1) == False ]]; then ok "no key, no curl config"; else bad "curl config without a key"; fi
+i=0
+for k in 'a b' 'a"b' 'a\b'; do
+  i=$((i + 1))
+  CASE_ENV=("LLM_BENCH_API_KEY=$k")
+  run "key-bad-$i" "$GOOD"
+  if [[ $RC -eq 2 ]] && grep -q 'ERROR: LLM_BENCH_API_KEY' "$CASE_DIR/out" && ! grep -qx curl "$CASE_DIR/events" 2>/dev/null; then ok "API key $k is rejected"; else bad "API key $k (rc=$RC)"; fi
+done
 
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]

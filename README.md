@@ -34,7 +34,7 @@ Note: llama-server runs GGUF Q6_K quantization via Vulkan. vLLM runs FP8 quantiz
 
 ## Launch Flags
 
-Both servers below listen on `0.0.0.0` with no API key, so any host that can reach the port can use them. Use `--host 127.0.0.1` (and an API key) unless other machines need access.
+Both servers below listen on `0.0.0.0` with no API key, so any host that can reach the port can use them. Use `--host 127.0.0.1` (and an API key, which `llm-bench.sh` sends from `LLM_BENCH_API_KEY`) unless other machines need access.
 
 ### llama-server (Vulkan)
 ```bash
@@ -108,6 +108,7 @@ Settings (environment variables; the defaults match the benchmark above):
 | `LLM_BENCH_WARMUP` | `2` | warmup requests, not recorded |
 | `LLM_BENCH_PROMPT` | Linux memory question | prompt text |
 | `LLM_BENCH_STREAM` | `0` | `1` streams the reply and records the time to the first token |
+| `LLM_BENCH_API_KEY` | none | API key of the server (`--api-key`), sent as an `Authorization: Bearer` header; it reaches curl on stdin, not in its arguments |
 
 Example: `LLM_BENCH_HOST=192.0.2.10 LLM_BENCH_PORT=8000 bash llm-bench.sh vllm 5`
 
