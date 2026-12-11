@@ -93,7 +93,7 @@ Benchmark script: [`llm-bench.sh`](llm-bench.sh)
 bash llm-bench.sh llama 10   # or: bash llm-bench.sh vllm 10
 ```
 
-- First argument: a name for the run (`llama`, `vllm` or any label); it names the output files.
+- First argument: a name for the run (`llama`, `vllm` or any label); it names the output files. A run stops before any request when its result file already exists (same name started in the same second).
 - Second argument: measured runs, a whole number from 1 to 100000 (default 10). Warmup requests (default 2) run first and are not recorded.
 - The script waits for `http://<host>:<port>/v1/models`, then sends each request to `/v1/chat/completions`.
 

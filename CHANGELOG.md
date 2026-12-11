@@ -15,6 +15,7 @@ Notable changes to `llm-bench.sh`, its tests and this write-up. The project has 
 - Added: `llm-bench-compare.sh A.jsonl B.jsonl` prints runs, average and median tokens per second of two result files and how much faster A is than B.
 - Added: `LLM_BENCH_STREAM=1` streams each reply and records `ttft_ms` (time to the first token, measured by the client) in the result line and the summary; every result line now has a `ttft_ms` key (`null` without streaming). The default stays non-streamed, as in the measured run.
 - Added: `tests/run-checks.sh` runs every check (bash syntax, shellcheck, tests).
+- Fixed: `llm-bench.sh` creates its result file before the first request and stops if it exists; before, two runs with the same name started in the same second wrote into one file, and a name with `/` failed only after the requests.
 - Fixed: with one measured run the summary shows `stdev=n/a`; before, `llm-bench.sh NAME 1` ended with a Python error after the run and wrote no summary.
 - Fixed: `llm-bench.sh` checks the runs argument (1 to 100000) before any request; before, `abc` or `0` sent the warmup requests and then failed.
 

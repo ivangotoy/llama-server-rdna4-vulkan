@@ -123,6 +123,14 @@ print(json.dumps(out))
 mkdir -p "$OUT_DIR"
 RESULT_FILE="${OUT_DIR}/${BACKEND}_${TIMESTAMP}.jsonl"
 SUMMARY_FILE="${OUT_DIR}/${BACKEND}_${TIMESTAMP}_summary.txt"
+# Create the result file before any request and refuse an existing one
+# (noclobber): a second run with the same name in the same second must not
+# append to the first one's file. A run that fails leaves no empty file.
+if ! ( set -C; : > "$RESULT_FILE" ) 2>/dev/null; then
+  echo "ERROR: cannot create ${RESULT_FILE} (it exists, or NAME is not usable in a file name)" >&2
+  exit 1
+fi
+trap '[[ -s $RESULT_FILE ]] || rm -f -- "$RESULT_FILE"' EXIT
 
 wait_for_ready() {
   local retries=30

@@ -46,6 +46,7 @@ real_date=$(command -v date)
 cat > "$WORK/bin/date" <<EOF
 #!/bin/sh
 echo date >> "\$CASE_DIR/events"
+if [ -n "\${STAMP:-}" ] && [ "\$1" = "+%Y%m%d_%H%M%S" ]; then echo "\$STAMP"; exit 0; fi
 if [ -n "\${FAKE_CLOCK:-}" ] && [ "\$1" = "+%s%3N" ]; then
   n=\$(cat "\$CASE_DIR/clock" 2>/dev/null || echo 0)
   n=\$((n + 500))
@@ -276,6 +277,22 @@ if [[ $RC -eq 0 && $(grep -c '^curl$' "$CASE_DIR/events") == 3 ]] && grep -qF 'R
 CASE_ENV=(FAKE_CLOCK=1 LLM_BENCH_WARMUP=0 "STUB_SEQ=10")
 run one-run "" llama 1
 if [[ $RC -eq 0 ]] && grep -qF 'Elapsed   (s)  min=0.50  max=0.50  avg=0.50  stdev=n/a' "$CASE_DIR/out" && grep -qF 'Tok/s          min=20.0  max=20.0  avg=20.0  median=20.0  stdev=n/a' "$CASE_DIR"/home/llm-bench-results/*_summary.txt; then ok "one run gives a summary with stdev=n/a"; else bad "one run (rc=$RC)"; fi
+
+
+# 17. a second run with the same name in the same second leaves the first one's file alone
+CASE_ENV=(STAMP=20260101_000000 LLM_BENCH_WARMUP=0)
+run same-second "$GOOD"
+n1=$(grep -c '^curl$' "$CASE_DIR/events")
+CASE_ENV=(STAMP=20260101_000000 LLM_BENCH_WARMUP=0)
+run same-second "$GOOD"
+n2=$(grep -c '^curl$' "$CASE_DIR/events")
+nres=$(wc -l < "$CASE_DIR/home/llm-bench-results/llama_20260101_000000.jsonl")
+if [[ $RC -eq 1 && $n1 == "$n2" && $nres -eq 2 ]] && grep -q 'ERROR: cannot create .*llama_20260101_000000.jsonl' "$CASE_DIR/out"; then ok "a second run in the same second stops before any request"; else bad "same second: rc=$RC requests $n1 -> $n2, lines $nres"; fi
+run slash-name "$GOOD" a/b 1
+if [[ $RC -eq 1 ]] && grep -q 'ERROR: cannot create' "$CASE_DIR/out" && ! grep -qx curl "$CASE_DIR/events" 2>/dev/null; then ok "a name with / stops before any request"; else bad "name a/b (rc=$RC)"; fi
+CASE_ENV=(STUB_RC=22)
+run fail-no-file "$GOOD"
+if [[ $RC -ne 0 ]] && ! compgen -G "$CASE_DIR/home/llm-bench-results/*.jsonl" >/dev/null; then ok "a failed run leaves no empty result file"; else bad "failed run left a result file (rc=$RC)"; fi
 
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]
