@@ -131,8 +131,6 @@ Checks (bash syntax, shellcheck and the stub-server tests; no GPU needed):
 bash tests/run-checks.sh
 ```
 
-`.forgejo/workflows/tests.yml` runs the same checks on every push to `main` when a Forgejo Actions runner serves this repository.
-
 ---
 
 ## Results
