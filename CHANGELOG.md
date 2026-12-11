@@ -25,6 +25,7 @@ Notable changes to `llm-bench.sh`, its tests and this write-up. The project has 
 - Fixed: `llm-bench.sh` checks for `curl`, `python3`, `bc` and `date` before the first request; before, a missing `bc` stopped the run after the first request and a missing `curl` looked like a server that was not ready.
 - Added: setting `LLM_BENCH_API_KEY`, sent as an `Authorization: Bearer` header to the readiness check and every request; curl reads it from a config on stdin, so it is not in the process list.
 - Fixed: `llm-bench-compare.sh` reports a file with invalid UTF-8 as a bad result line; before, it ended with a Python error.
+- Fixed: `LLM_BENCH_API_KEY` is not passed on to curl or python3 when the caller has `API_KEY`, `CURL_CFG` or `CURL_AUTH` in its environment.
 
 ## 2026-12-09
 

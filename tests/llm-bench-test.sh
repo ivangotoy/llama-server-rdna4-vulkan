@@ -379,5 +379,11 @@ for k in 'a b' 'a"b' 'a\b'; do
   if [[ $RC -eq 2 ]] && grep -q 'ERROR: LLM_BENCH_API_KEY' "$CASE_DIR/out" && ! grep -qx curl "$CASE_DIR/events" 2>/dev/null; then ok "API key $k is rejected"; else bad "API key $k (rc=$RC)"; fi
 done
 
+
+# 24. an exported API_KEY or CURL_CFG in the caller's environment does not carry the key to child processes
+CASE_ENV=(API_KEY=x CURL_CFG=x CURL_AUTH=x LLM_BENCH_API_KEY=sk-test-0123)
+run key-export "$GOOD"
+if [[ $RC -eq 0 ]] && ! grep -aq sk-test-0123 "$CASE_DIR/curl-env" "$CASE_DIR/args"; then ok "inherited API_KEY / CURL_CFG do not export the key"; else bad "key exported through an inherited name (rc=$RC)"; fi
+
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]

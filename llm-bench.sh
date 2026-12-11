@@ -15,6 +15,9 @@ PROMPT="${LLM_BENCH_PROMPT:-$DEFAULT_PROMPT}"
 STREAM="${LLM_BENCH_STREAM:-0}"
 # The key stays a shell variable: it is not passed on in the environment
 # of curl or python3, and reaches curl only as a config on stdin.
+# A variable inherited from the environment keeps its export flag on a new
+# assignment, so drop these names first.
+unset API_KEY CURL_CFG CURL_AUTH
 API_KEY="${LLM_BENCH_API_KEY:-}"
 unset LLM_BENCH_API_KEY
 
