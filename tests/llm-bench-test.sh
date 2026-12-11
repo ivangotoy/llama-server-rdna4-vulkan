@@ -259,5 +259,17 @@ CASE_ENV=(LLM_BENCH_STREAM=1)
 run planted-stream "$SSE"
 if [[ ! -e $M2 ]]; then ok "the stream reader does not import modules from the working directory"; else bad "planted module imported by the stream reader"; fi
 
+
+# 15. the runs argument is a whole number from 1 to 100000, checked before any request
+i=0
+for v in abc 0 1+1 100001; do
+  i=$((i + 1))
+  run "runs-bad-$i" "$GOOD" llama "$v"
+  if [[ $RC -eq 2 ]] && grep -q "ERROR: runs (second argument) must be an integer from 1 to 100000 (got '$v')" "$CASE_DIR/out" && ! grep -qx curl "$CASE_DIR/events" 2>/dev/null; then ok "runs $v is rejected before any request"; else bad "runs $v (rc=$RC)"; fi
+done
+CASE_ENV=(LLM_BENCH_WARMUP=0)
+run runs-lead "$GOOD" llama 03
+if [[ $RC -eq 0 && $(grep -c '^curl$' "$CASE_DIR/events") == 3 ]] && grep -qF 'Runs     : 3  (' "$CASE_DIR/out"; then ok "runs 03 means 3"; else bad "runs 03 (rc=$RC)"; fi
+
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]

@@ -52,7 +52,8 @@ need_int() {
 need_int LLM_BENCH_PORT "$PORT" 1 65535
 need_int LLM_BENCH_MAX_TOKENS "$MAX_TOKENS" 1 1000000
 need_int LLM_BENCH_WARMUP "$WARMUP" 0 1000
-PORT=$((10#$PORT)) MAX_TOKENS=$((10#$MAX_TOKENS)) WARMUP=$((10#$WARMUP))
+need_int "runs (second argument)" "$RUNS" 1 100000
+PORT=$((10#$PORT)) MAX_TOKENS=$((10#$MAX_TOKENS)) WARMUP=$((10#$WARMUP)) RUNS=$((10#$RUNS))
 if [[ ! $HOST =~ ^[A-Za-z0-9._-]+$ && ! $HOST =~ ^\[[0-9A-Fa-f:.]+\]$ ]]; then
   echo "ERROR: LLM_BENCH_HOST must be a host name, an IPv4 address or a bracketed IPv6 address (got '$HOST')" >&2
   exit 2
