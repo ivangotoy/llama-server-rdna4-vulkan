@@ -107,6 +107,7 @@ Settings (environment variables; the defaults match the benchmark above):
 | `LLM_BENCH_MAX_TOKENS` | `512` | max tokens per reply |
 | `LLM_BENCH_WARMUP` | `2` | warmup requests, not recorded |
 | `LLM_BENCH_PROMPT` | Linux memory question | prompt text |
+| `LLM_BENCH_STREAM` | `0` | `1` streams the reply and records the time to the first token |
 
 Example: `LLM_BENCH_HOST=192.0.2.10 LLM_BENCH_PORT=8000 bash llm-bench.sh vllm 5`
 
@@ -115,8 +116,8 @@ Example: `LLM_BENCH_HOST=192.0.2.10 LLM_BENCH_PORT=8000 bash llm-bench.sh vllm 5
 
 Output in `~/llm-bench-results/`:
 
-- `<name>_<timestamp>.jsonl`: one JSON object per measured run with `backend`, `run`, `prompt_tokens`, `completion_tokens`, `elapsed_ms`, `tps`, `finish_reason`, `server_tps`. `server_tps` is the generation speed the server reports itself (llama-server's `timings.predicted_per_second`); it is `null` when the server does not report it.
-- `<name>_<timestamp>_summary.txt`: min/max/average of output tokens, elapsed time and tokens per second, the server-reported speed when present, and finish reasons.
+- `<name>_<timestamp>.jsonl`: one JSON object per measured run with `backend`, `run`, `prompt_tokens`, `completion_tokens`, `elapsed_ms`, `tps`, `finish_reason`, `server_tps`, `ttft_ms`. `ttft_ms` is the time from sending the request to the first streamed token, measured by the client (`null` unless `LLM_BENCH_STREAM=1`). `server_tps` is the generation speed the server reports itself (llama-server's `timings.predicted_per_second`); it is `null` when the server does not report it.
+- `<name>_<timestamp>_summary.txt`: min/max/average of output tokens, elapsed time and tokens per second, the server-reported speed and time to first token when present, and finish reasons.
 
 Compare two result files (tokens per second; the difference is stated in percent of the second file, as in the result below):
 

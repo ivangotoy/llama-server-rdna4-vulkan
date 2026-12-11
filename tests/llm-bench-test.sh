@@ -8,7 +8,7 @@ SCRIPT=$(cd "$(dirname "${1:-$HERE/../llm-bench.sh}")" && pwd)/$(basename "${1:-
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin"
-unset LLM_BENCH_HOST LLM_BENCH_PORT LLM_BENCH_MODEL LLM_BENCH_MAX_TOKENS LLM_BENCH_WARMUP LLM_BENCH_PROMPT
+unset LLM_BENCH_HOST LLM_BENCH_PORT LLM_BENCH_MODEL LLM_BENCH_MAX_TOKENS LLM_BENCH_WARMUP LLM_BENCH_PROMPT LLM_BENCH_STREAM
 
 # Stub curl: the readiness probe succeeds; a chat request appends "curl" to
 # $CASE_DIR/events, saves its arguments NUL-separated in $CASE_DIR/args and
@@ -217,6 +217,24 @@ for want in 'Runs     : 3  (+ 0 warmup discarded)' 'Model    : qwen3' 'MaxTok   
   if grep -qF -- "$want" "$CASE_DIR/out"; then ok "output shows: $want"; else bad "output lacks: $want (rc=$RC)"; fi
 done
 if grep -qF 'avg=40.0  median=40.0' "$CASE_DIR"/home/llm-bench-results/*_summary.txt 2>/dev/null; then ok "summary file holds the summary"; else bad "summary file"; fi
+
+# 13. LLM_BENCH_STREAM=1 streams the reply and records the time to the first token
+SSE=$'data: {"choices":[{"index":0,"delta":{"content":"Hi"},"finish_reason":null}]}\n\ndata: {"choices":[{"index":0,"delta":{},"finish_reason":"length"}],"usage":{"prompt_tokens":5,"completion_tokens":9},"timings":{"predicted_per_second":50.5}}\n\ndata: [DONE]\n\n'
+CASE_ENV=(LLM_BENCH_STREAM=1)
+run stream "$SSE"
+got=$(jsonl_get '[(x["completion_tokens"], x["finish_reason"], x["server_tps"], type(x["ttft_ms"]) is int and x["ttft_ms"] >= 0) for x in r]' 2>&1)
+if [[ $RC -eq 0 && $got == "[(9, 'length', 50.5, True), (9, 'length', 50.5, True)]" ]] && grep -q 'TTFT (ms)' "$CASE_DIR/out"; then ok "streamed reply gives counts, speed and ttft_ms"; else bad "stream: $got (rc=$RC)"; fi
+got=$(body_get '[b["stream"], b["stream_options"], "-N" in a]' 2>&1)
+if [[ $got == "[True, {'include_usage': True}, True]" ]]; then ok "streaming request asks for usage and is not buffered"; else bad "stream request: $got"; fi
+run no-stream-ttft '{"usage":{"prompt_tokens":5,"completion_tokens":7},"choices":[{"finish_reason":"stop"}],"_ttft_ms":5}'
+got=$(jsonl_get '[x["ttft_ms"] for x in r]' 2>&1)
+if [[ $RC -eq 0 && $got == "[None, None]" ]] && ! grep -q 'TTFT' "$CASE_DIR/out"; then ok "without streaming ttft_ms is null, whatever the server sends"; else bad "non-stream ttft_ms: $got"; fi
+CASE_ENV=(LLM_BENCH_STREAM=1 STUB_RC=22)
+run stream-fail "$SSE"
+if [[ $RC -ne 0 ]] && grep -q 'ERROR: warmup request 1 to .* failed (curl exit 22)' "$CASE_DIR/out" && ! find "$CASE_DIR/home" -name '*.jsonl' -size +0 2>/dev/null | grep -q .; then ok "a failed streamed request stops with the error"; else bad "failed streamed request (rc=$RC)"; fi
+CASE_ENV=(LLM_BENCH_STREAM=yes)
+run stream-bad "$GOOD"
+if [[ $RC -ne 0 ]] && grep -q 'ERROR: LLM_BENCH_STREAM' "$CASE_DIR/out"; then ok "LLM_BENCH_STREAM=yes is rejected"; else bad "LLM_BENCH_STREAM=yes (rc=$RC)"; fi
 
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]
