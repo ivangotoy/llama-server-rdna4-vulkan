@@ -26,7 +26,8 @@ usage() {
 Usage: $0 <llama|vllm|NAME> [runs=10]
        $0 -h | --help
 
-Sends warmup requests and then RUNS measured chat requests to an
+Sends warmup requests and then RUNS measured chat requests (a whole
+number from 1 to 100000) to an
 OpenAI-compatible server and writes the results to
 ${OUT_DIR}/NAME_<timestamp>.jsonl plus a summary file.
 Start the server before running this.
