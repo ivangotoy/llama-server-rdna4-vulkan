@@ -1,0 +1,18 @@
+# Changelog
+
+Notable changes to `llm-bench.sh`, its tests and this write-up. The project has no releases or tags, so entries are grouped by date; the newest work is under Unreleased.
+
+## Unreleased
+
+- Added: `CHANGELOG.md`.
+
+## 2026-12-09
+
+- Security: `llm-bench.sh` runs every inline `python3` call in isolated mode (`-I`), so a `json.py` or `statistics.py` in the current directory is not imported.
+- Security: `llm-bench.sh` treats the server response as untrusted: token counts must be plain integers, `finish_reason` is reduced to printable characters, and the result line is written with `json.dumps`.
+- Security: README cautions that the launch flags listen on all interfaces with no API key.
+- Added: `tests/llm-bench-test.sh`, behaviour tests against a stub endpoint (no server, no GPU).
+
+## 2026-03-22
+
+- Added: `llm-bench.sh` and the llama-server vs vLLM write-up.
