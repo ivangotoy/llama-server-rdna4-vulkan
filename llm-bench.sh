@@ -136,13 +136,13 @@ wait_for_ready() {
   local retries=30
   echo "Waiting for service at ${BASE_URL}..."
   for ((i=1; i<=retries; i++)); do
-    if curl -sf "${BASE_URL}/v1/models" >/dev/null 2>&1; then
+    if curl -sf --connect-timeout 5 --max-time 5 "${BASE_URL}/v1/models" >/dev/null 2>&1; then
       echo "Service ready."
       return 0
     fi
     sleep 2
   done
-  echo "ERROR: Service not ready after $((retries * 2))s" >&2
+  echo "ERROR: Service not ready after ${retries} tries" >&2
   exit 1
 }
 
@@ -157,12 +157,12 @@ do_request() {
   local response rc=0
   if [[ $STREAM == 1 ]]; then
     # -N hands each event on at once so the reader sees the first token when it arrives.
-    response=$(curl -sS -f -N \
+    response=$(curl -sS -f -N --connect-timeout 10 \
       -X POST "${BASE_URL}/v1/chat/completions" \
       -H "Content-Type: application/json" \
       --data-binary "$BODY" | python3 -I -c "$SSE_READER" "$t_start") || rc=$?
   else
-    response=$(curl -sS -f \
+    response=$(curl -sS -f --connect-timeout 10 \
       -X POST "${BASE_URL}/v1/chat/completions" \
       -H "Content-Type: application/json" \
       --data-binary "$BODY") || rc=$?

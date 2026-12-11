@@ -16,7 +16,13 @@ unset LLM_BENCH_HOST LLM_BENCH_PORT LLM_BENCH_MODEL LLM_BENCH_MAX_TOKENS LLM_BEN
 # STUB_SEQ="10 20 ..." gives the Nth request that many completion tokens.
 cat > "$WORK/bin/curl" <<'EOF'
 #!/usr/bin/env bash
-for a in "$@"; do case $a in */v1/models) exit 0 ;; esac; done
+for a in "$@"; do case $a in */v1/models)
+  # STUB_HANG: the readiness probe never answers unless curl has --max-time
+  if [[ -n ${STUB_HANG:-} ]]; then
+    for b in "$@"; do [[ $b == --max-time ]] && exit 28; done
+    exec "$REAL_SLEEP" 30
+  fi
+  exit 0 ;; esac; done
 echo curl >> "$CASE_DIR/events"
 printf '%s\0' "$@" > "$CASE_DIR/args"
 if [[ -n ${STUB_RC:-} ]]; then
@@ -30,6 +36,7 @@ if [[ -n ${STUB_SEQ:-} ]]; then
 fi
 printf '%s' "$STUB_BODY"
 EOF
+real_sleep=$(command -v sleep) real_timeout=$(command -v timeout)
 printf '#!/bin/sh\nexit 0\n' > "$WORK/bin/sleep"
 # date and python3 append their name to $CASE_DIR/events, then run the real tool.
 for tool in date python3; do
@@ -62,21 +69,24 @@ ok()  { PASS=$((PASS + 1)); echo "ok   - $1"; }
 bad() { FAIL=$((FAIL + 1)); echo "FAIL - $1"; }
 
 # run <case> <body> [args...]: runs the script (default args: llama 2) with a
-# fresh HOME and cwd (RUN_CWD overrides the cwd) and the extra environment in
-# CASE_ENV; sets RC and CASE_DIR, then clears CASE_ENV and RUN_CWD.
+# fresh HOME and cwd (RUN_CWD overrides the cwd), the extra environment in
+# CASE_ENV and the command prefix RUN_PREFIX (e.g. timeout); sets RC and
+# CASE_DIR, then clears CASE_ENV, RUN_CWD and RUN_PREFIX.
 CASE_ENV=()
 RUN_CWD=
+RUN_PREFIX=()
 run() {
   CASE_DIR="$WORK/$1"
   local body=$2
   shift 2
   [[ $# -gt 0 ]] || set -- llama 2
   mkdir -p "$CASE_DIR/home" "$CASE_DIR/cwd"
-  ( cd "${RUN_CWD:-$CASE_DIR/cwd}" && env "${CASE_ENV[@]}" CASE_DIR="$CASE_DIR" HOME="$CASE_DIR/home" \
+  ( cd "${RUN_CWD:-$CASE_DIR/cwd}" && "${RUN_PREFIX[@]}" env "${CASE_ENV[@]}" CASE_DIR="$CASE_DIR" HOME="$CASE_DIR/home" \
       PATH="$WORK/bin:$PATH" STUB_BODY="$body" bash "$SCRIPT" "$@" ) > "$CASE_DIR/out" 2>&1
   RC=$?
   CASE_ENV=()
   RUN_CWD=
+  RUN_PREFIX=()
 }
 
 # jsonl_ok <dir> [lines=2]: every result line is a JSON object without duplicate keys
@@ -298,6 +308,15 @@ if [[ $RC -ne 0 ]] && ! compgen -G "$CASE_DIR/home/llm-bench-results/*.jsonl" >/
 # 18. warmup lines count warmup requests, run lines count measured runs
 run labels "$GOOD" llama 3
 if [[ $RC -eq 0 ]] && grep -qF '[warmup  2/2]' "$CASE_DIR/out" && grep -qF '[run  3/3]' "$CASE_DIR/out"; then ok "warmup and run lines show their own totals"; else bad "progress labels (rc=$RC)"; fi
+
+
+# 19. a server that accepts the connection and never answers does not hang the readiness wait
+CASE_ENV=(STUB_HANG=1 "REAL_SLEEP=$real_sleep")
+RUN_PREFIX=("$real_timeout" 20)
+run hang "$GOOD"
+if [[ $RC -eq 1 ]] && grep -q 'ERROR: Service not ready after 30 tries' "$CASE_DIR/out"; then ok "readiness tries time out"; else bad "readiness wait with a silent server (rc=$RC, 124 = hung)"; fi
+run timeouts "$GOOD"
+if [[ $(body_get 'a[a.index("--connect-timeout") + 1]' 2>&1) == 10 ]]; then ok "chat requests have a 10 s connect timeout"; else bad "chat connect timeout"; fi
 
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]
