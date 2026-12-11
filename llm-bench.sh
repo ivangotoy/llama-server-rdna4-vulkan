@@ -149,6 +149,7 @@ wait_for_ready() {
 do_request() {
   local label="$1"
   local run_num="$2"
+  local total="$3"
 
   local t_start t_end
   t_start=$(date +%s%3N)
@@ -220,7 +221,7 @@ print(count(u.get("prompt_tokens")), count(u.get("completion_tokens")), fr,
   fi
 
   printf "  [%s %2d/%d]  in=%-4s out=%-4s tok  elapsed=%-7s s  tps=%-8s  finish=%s  server_tps=%s  ttft_ms=%s\n" \
-    "$label" "$run_num" "$RUNS" "$prompt_tokens" "$completion_tokens" "$elapsed_s" "$tps" "$finish_reason" "$server_tps" "$ttft_ms"
+    "$label" "$run_num" "$total" "$prompt_tokens" "$completion_tokens" "$elapsed_s" "$tps" "$finish_reason" "$server_tps" "$ttft_ms"
 
   if [[ "$label" != "warmup" ]]; then
     python3 -I -c '
@@ -287,14 +288,14 @@ wait_for_ready
 echo ""
 echo "── Warmup (discarded) ──────────────────────────────────────"
 for ((w=1; w<=WARMUP; w++)); do
-  do_request "warmup" "$w"
+  do_request "warmup" "$w" "$WARMUP"
   sleep 1
 done
 
 echo ""
 echo "── Measured runs ───────────────────────────────────────────"
 for ((r=1; r<=RUNS; r++)); do
-  do_request "run" "$r"
+  do_request "run" "$r" "$RUNS"
   sleep 1
 done
 

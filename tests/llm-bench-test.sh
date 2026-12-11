@@ -294,5 +294,10 @@ CASE_ENV=(STUB_RC=22)
 run fail-no-file "$GOOD"
 if [[ $RC -ne 0 ]] && ! compgen -G "$CASE_DIR/home/llm-bench-results/*.jsonl" >/dev/null; then ok "a failed run leaves no empty result file"; else bad "failed run left a result file (rc=$RC)"; fi
 
+
+# 18. warmup lines count warmup requests, run lines count measured runs
+run labels "$GOOD" llama 3
+if [[ $RC -eq 0 ]] && grep -qF '[warmup  2/2]' "$CASE_DIR/out" && grep -qF '[run  3/3]' "$CASE_DIR/out"; then ok "warmup and run lines show their own totals"; else bad "progress labels (rc=$RC)"; fi
+
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]
