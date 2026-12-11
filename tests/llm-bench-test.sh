@@ -147,16 +147,18 @@ for field in completion_tokens prompt_tokens; do
   fi
   run "inject-$field" "$body"
   if [[ ! -e $M ]]; then ok "server text in $field is not executed"; else bad "server text in $field ran a command"; fi
-  if jsonl_ok "$CASE_DIR"; then ok "server text in $field keeps result lines valid"; else bad "server text in $field broke result lines"; fi
+  if [[ $field == prompt_tokens ]]; then
+    if jsonl_ok "$CASE_DIR"; then ok "server text in $field keeps result lines valid"; else bad "server text in $field broke result lines"; fi
+  elif [[ $RC -eq 1 ]] && grep -q 'returned no usable reply' "$CASE_DIR/out"; then ok "server text in $field stops the run with an error"; else bad "server text in $field (rc=$RC)"; fi
 done
 
 # 4. a finish_reason with quotes must not add keys to the result line
 run inject-finish '{"usage":{"prompt_tokens":5,"completion_tokens":7},"choices":[{"finish_reason":"a\",\"tps\":999,\"x\":\"b"}]}'
 if jsonl_ok "$CASE_DIR"; then ok "quoted finish_reason does not inject result keys"; else bad "quoted finish_reason injected result keys (rc=$RC)"; fi
 
-# 5. a token count with a leading zero must not abort the run
+# 5. a token count sent as a string with a leading zero stops with an error, not a shell arithmetic failure
 run leading-zero '{"usage":{"prompt_tokens":5,"completion_tokens":"08"},"choices":[{"finish_reason":"stop"}]}'
-if [[ $RC -eq 0 ]] && jsonl_ok "$CASE_DIR"; then ok "leading-zero count handled"; else bad "leading-zero count (rc=$RC)"; fi
+if [[ $RC -eq 1 ]] && grep -q 'ERROR: warmup request 1 .* returned no usable reply' "$CASE_DIR/out"; then ok "leading-zero count string is a clean error"; else bad "leading-zero count (rc=$RC)"; fi
 
 # 6. a json.py planted in the working directory must not be imported
 PLANT="$WORK/planted"; M="$WORK/marker-planted"
@@ -317,6 +319,18 @@ run hang "$GOOD"
 if [[ $RC -eq 1 ]] && grep -q 'ERROR: Service not ready after 30 tries' "$CASE_DIR/out"; then ok "readiness tries time out"; else bad "readiness wait with a silent server (rc=$RC, 124 = hung)"; fi
 run timeouts "$GOOD"
 if [[ $(body_get 'a[a.index("--connect-timeout") + 1]' 2>&1) == 10 ]]; then ok "chat requests have a 10 s connect timeout"; else bad "chat connect timeout"; fi
+
+
+# 20. a reply without a usable completion token count stops the run with an error naming the request
+i=0
+for b in '{}' 'not json' '<html>busy</html>' '{"usage":{"prompt_tokens":5},"choices":[{"finish_reason":"stop"}]}'; do
+  i=$((i + 1))
+  run "unusable-$i" "$b"
+  if [[ $RC -eq 1 ]] && grep -q 'ERROR: warmup request 1 to http://localhost:8081/v1/chat/completions returned no usable reply' "$CASE_DIR/out" && ! compgen -G "$CASE_DIR/home/llm-bench-results/*.jsonl" >/dev/null; then ok "unusable reply $i stops the run"; else bad "unusable reply $b (rc=$RC)"; fi
+done
+CASE_ENV=(LLM_BENCH_STREAM=1)
+run unusable-stream "$GOOD"
+if [[ $RC -eq 1 ]] && grep -q 'returned no usable reply' "$CASE_DIR/out"; then ok "a plain reply while streaming stops the run"; else bad "plain reply while streaming (rc=$RC)"; fi
 
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]

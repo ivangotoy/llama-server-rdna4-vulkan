@@ -179,12 +179,13 @@ do_request() {
   elapsed_s=$(echo "scale=3; $elapsed_ms / 1000" | bc)
 
   # The response is untrusted server output: token counts must be plain
-  # integers (they reach shell arithmetic), finish_reason is reduced to
+  # integers (they reach shell arithmetic; a reply without a usable
+  # usage.completion_tokens stops the run instead of counting as 0 tok/s), finish_reason is reduced to
   # printable characters for the terminal line, the server-reported speed
   # (llama-server timings.predicted_per_second) must be a finite number;
   # _ttft_ms comes from the stream reader and is read only in streaming mode.
-  local prompt_tokens completion_tokens finish_reason server_tps ttft_ms tps
-  read -r prompt_tokens completion_tokens finish_reason server_tps ttft_ms < <(printf '%s' "$response" | python3 -I -c '
+  local usable prompt_tokens completion_tokens finish_reason server_tps ttft_ms tps
+  read -r usable prompt_tokens completion_tokens finish_reason server_tps ttft_ms < <(printf '%s' "$response" | python3 -I -c '
 import json, math, sys
 
 def count(v):
@@ -203,6 +204,8 @@ except Exception:
     d = {}
 u = d.get("usage") if isinstance(d, dict) else None
 u = u if isinstance(u, dict) else {}
+ct = u.get("completion_tokens")
+usable = type(ct) is int and 0 <= ct < 10**9
 try:
     fr = str(d["choices"][0]["finish_reason"])
 except Exception:
@@ -211,9 +214,13 @@ fr = "".join(c for c in fr if c.isprintable() and not c.isspace())[:40] or "unkn
 t = d.get("timings") if isinstance(d, dict) else None
 st = rate(t.get("predicted_per_second")) if isinstance(t, dict) else None
 tt = ms(d.get("_ttft_ms")) if sys.argv[1:] == ["1"] and isinstance(d, dict) else None
-print(count(u.get("prompt_tokens")), count(u.get("completion_tokens")), fr,
+print("ok" if usable else "bad", count(u.get("prompt_tokens")), count(ct), fr,
       "null" if st is None else st, "null" if tt is None else tt)
 ' "$STREAM")
+  if [[ $usable != ok ]]; then
+    echo "ERROR: ${label} request ${run_num} to ${BASE_URL}/v1/chat/completions returned no usable reply (no usage.completion_tokens count)" >&2
+    exit 1
+  fi
 
   tps=0
   if [[ "$completion_tokens" -gt 0 ]]; then
