@@ -236,6 +236,10 @@ import json, sys, statistics
 f, backend = sys.argv[1], sys.argv[2]
 rows = [json.loads(l) for l in open(f)]
 
+def sd(xs, spec):
+    # the sample standard deviation needs two runs
+    return format(statistics.stdev(xs), spec) if len(xs) > 1 else "n/a"
+
 tps  = [float(r["tps"])          for r in rows]
 ela  = [r["elapsed_ms"] / 1000.0 for r in rows]
 ctok = [r["completion_tokens"]   for r in rows]
@@ -245,8 +249,8 @@ print(f"\n{'='*w}")
 print(f"  SUMMARY  {backend.upper()}  ({len(rows)} runs, warmup excluded)")
 print(f"{'='*w}")
 print(f"  Output tokens  min={min(ctok)}  max={max(ctok)}  avg={statistics.mean(ctok):.1f}")
-print(f"  Elapsed   (s)  min={min(ela):.2f}  max={max(ela):.2f}  avg={statistics.mean(ela):.2f}  stdev={statistics.stdev(ela):.3f}")
-print(f"  Tok/s          min={min(tps):.1f}  max={max(tps):.1f}  avg={statistics.mean(tps):.1f}  median={statistics.median(tps):.1f}  stdev={statistics.stdev(tps):.2f}")
+print(f"  Elapsed   (s)  min={min(ela):.2f}  max={max(ela):.2f}  avg={statistics.mean(ela):.2f}  stdev={sd(ela, '.3f')}")
+print(f"  Tok/s          min={min(tps):.1f}  max={max(tps):.1f}  avg={statistics.mean(tps):.1f}  median={statistics.median(tps):.1f}  stdev={sd(tps, '.2f')}")
 st = [r["server_tps"] for r in rows if isinstance(r.get("server_tps"), (int, float))]
 if st:
     print(f"  Server tok/s   min={min(st):.1f}  max={max(st):.1f}  avg={statistics.mean(st):.1f}  median={statistics.median(st):.1f}  ({len(st)} of {len(rows)} runs reported)")

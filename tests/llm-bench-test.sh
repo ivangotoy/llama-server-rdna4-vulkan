@@ -271,5 +271,11 @@ CASE_ENV=(LLM_BENCH_WARMUP=0)
 run runs-lead "$GOOD" llama 03
 if [[ $RC -eq 0 && $(grep -c '^curl$' "$CASE_DIR/events") == 3 ]] && grep -qF 'Runs     : 3  (' "$CASE_DIR/out"; then ok "runs 03 means 3"; else bad "runs 03 (rc=$RC)"; fi
 
+
+# 16. one measured run: the summary shows no standard deviation instead of failing
+CASE_ENV=(FAKE_CLOCK=1 LLM_BENCH_WARMUP=0 "STUB_SEQ=10")
+run one-run "" llama 1
+if [[ $RC -eq 0 ]] && grep -qF 'Elapsed   (s)  min=0.50  max=0.50  avg=0.50  stdev=n/a' "$CASE_DIR/out" && grep -qF 'Tok/s          min=20.0  max=20.0  avg=20.0  median=20.0  stdev=n/a' "$CASE_DIR"/home/llm-bench-results/*_summary.txt; then ok "one run gives a summary with stdev=n/a"; else bad "one run (rc=$RC)"; fi
+
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]
