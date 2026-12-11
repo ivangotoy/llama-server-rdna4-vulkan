@@ -112,7 +112,7 @@ Settings (environment variables; the defaults match the benchmark above):
 Example: `LLM_BENCH_HOST=192.0.2.10 LLM_BENCH_PORT=8000 bash llm-bench.sh vllm 5`
 
 - `bash llm-bench.sh --help` prints the usage.
-- Needs `bash`, `curl`, `python3` and `bc`.
+- Needs `bash`, `curl`, `python3` and `bc`; the script checks for them before the first request.
 
 Output in `~/llm-bench-results/`:
 

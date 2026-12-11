@@ -64,6 +64,11 @@ fi
 exec '$real_date' "\$@"
 EOF
 
+# PATH without bc: the stubs and the tools the script and the stubs need
+mkdir -p "$WORK/nobc"
+for tool in curl sleep date python3; do ln -s "$WORK/bin/$tool" "$WORK/nobc/$tool"; done
+for tool in bash cat mkdir tee rm env; do ln -s "$(command -v "$tool")" "$WORK/nobc/$tool"; done
+
 PASS=0 FAIL=0
 ok()  { PASS=$((PASS + 1)); echo "ok   - $1"; }
 bad() { FAIL=$((FAIL + 1)); echo "FAIL - $1"; }
@@ -71,10 +76,12 @@ bad() { FAIL=$((FAIL + 1)); echo "FAIL - $1"; }
 # run <case> <body> [args...]: runs the script (default args: llama 2) with a
 # fresh HOME and cwd (RUN_CWD overrides the cwd), the extra environment in
 # CASE_ENV and the command prefix RUN_PREFIX (e.g. timeout); sets RC and
-# CASE_DIR, then clears CASE_ENV, RUN_CWD and RUN_PREFIX.
+# CASE_DIR, then clears CASE_ENV, RUN_CWD and RUN_PREFIX. RUN_PATH replaces
+# the PATH (default: the stubs first, then the caller's PATH).
 CASE_ENV=()
 RUN_CWD=
 RUN_PREFIX=()
+RUN_PATH=
 run() {
   CASE_DIR="$WORK/$1"
   local body=$2
@@ -82,11 +89,12 @@ run() {
   [[ $# -gt 0 ]] || set -- llama 2
   mkdir -p "$CASE_DIR/home" "$CASE_DIR/cwd"
   ( cd "${RUN_CWD:-$CASE_DIR/cwd}" && "${RUN_PREFIX[@]}" env "${CASE_ENV[@]}" CASE_DIR="$CASE_DIR" HOME="$CASE_DIR/home" \
-      PATH="$WORK/bin:$PATH" STUB_BODY="$body" bash "$SCRIPT" "$@" ) > "$CASE_DIR/out" 2>&1
+      PATH="${RUN_PATH:-$WORK/bin:$PATH}" STUB_BODY="$body" bash "$SCRIPT" "$@" ) > "$CASE_DIR/out" 2>&1
   RC=$?
   CASE_ENV=()
   RUN_CWD=
   RUN_PREFIX=()
+  RUN_PATH=
 }
 
 # jsonl_ok <dir> [lines=2]: every result line is a JSON object without duplicate keys
@@ -341,6 +349,12 @@ if [[ $RC -eq 0 && $(jsonl_get '[x["completion_tokens"] for x in r]' 2>&1) == "[
 CASE_ENV=(LC_ALL=en_US.UTF-8)
 run bad-utf8 $'{"choices":[{"message":{"content":"\xff"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":7}}'
 if [[ $RC -eq 0 && $(jsonl_get '[x["completion_tokens"] for x in r]' 2>&1) == "[7, 7]" ]]; then ok "a reply with an invalid byte is measured"; else bad "invalid byte (rc=$RC)"; fi
+
+
+# 22. a missing tool is named before any request
+RUN_PATH="$WORK/nobc"
+run no-bc "$GOOD"
+if [[ $RC -eq 1 ]] && grep -q 'ERROR: bc is needed but was not found in PATH' "$CASE_DIR/out" && ! grep -qx curl "$CASE_DIR/events" 2>/dev/null; then ok "a missing bc stops the run before any request"; else bad "missing bc (rc=$RC)"; fi
 
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]

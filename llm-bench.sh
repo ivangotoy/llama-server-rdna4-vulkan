@@ -7,7 +7,6 @@ BACKEND="${1:-}"
 RUNS="${2:-10}"
 WARMUP="${LLM_BENCH_WARMUP:-2}"
 OUT_DIR="${HOME}/llm-bench-results"
-TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 MODEL="${LLM_BENCH_MODEL:-qwen3}"
 MAX_TOKENS="${LLM_BENCH_MAX_TOKENS:-512}"
 
@@ -66,7 +65,14 @@ if [[ $STREAM != 0 && $STREAM != 1 ]]; then
   echo "ERROR: LLM_BENCH_STREAM must be 0 or 1 (got '$STREAM')" >&2
   exit 2
 fi
+for tool in curl python3 bc date; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "ERROR: $tool is needed but was not found in PATH" >&2
+    exit 1
+  fi
+done
 BASE_URL="http://${HOST}:${PORT}"
+TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 
 # The request body is built once, before any timing, with json.dumps.
 BODY=$(python3 -I -c '
