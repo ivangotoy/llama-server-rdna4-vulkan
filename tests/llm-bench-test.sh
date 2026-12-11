@@ -24,6 +24,7 @@ for a in "$@"; do case $a in */v1/models)
     for b in "$@"; do [[ $b == --max-time ]] && exit 28; done
     exec "$REAL_SLEEP" 30
   fi
+  printf '%s' "${STUB_MODELS_CODE:-200}"
   exit 0 ;; esac; done
 echo curl >> "$CASE_DIR/events"
 printf '%s\0' "$@" > "$CASE_DIR/args"
@@ -384,6 +385,16 @@ done
 CASE_ENV=(API_KEY=x CURL_CFG=x CURL_AUTH=x LLM_BENCH_API_KEY=sk-test-0123)
 run key-export "$GOOD"
 if [[ $RC -eq 0 ]] && ! grep -aq sk-test-0123 "$CASE_DIR/curl-env" "$CASE_DIR/args"; then ok "inherited API_KEY / CURL_CFG do not export the key"; else bad "key exported through an inherited name (rc=$RC)"; fi
+
+
+# 25. a server that refuses the API key stops the readiness wait at once with a named error
+CASE_ENV=(STUB_MODELS_CODE=401)
+run refused "$GOOD"
+if [[ $RC -eq 1 ]] && grep -q 'refused the request (HTTP 401); check LLM_BENCH_API_KEY' "$CASE_DIR/out" && ! grep -qx curl "$CASE_DIR/events" 2>/dev/null; then ok "HTTP 401 on the readiness check is a clear error"; else bad "HTTP 401 on the readiness check (rc=$RC)"; fi
+CASE_ENV=(STUB_MODELS_CODE=503)
+RUN_PREFIX=("$real_timeout" 20)
+run not-ready "$GOOD"
+if [[ $RC -eq 1 ]] && grep -q 'Service not ready after 30 tries' "$CASE_DIR/out"; then ok "HTTP 503 on the readiness check keeps waiting"; else bad "HTTP 503 on the readiness check (rc=$RC)"; fi
 
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]

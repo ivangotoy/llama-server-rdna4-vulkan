@@ -160,11 +160,15 @@ trap '[[ -s $RESULT_FILE ]] || rm -f -- "$RESULT_FILE"' EXIT
 wait_for_ready() {
   local retries=30
   echo "Waiting for service at ${BASE_URL}..."
+  local code
   for ((i=1; i<=retries; i++)); do
-    if curl "${CURL_AUTH[@]}" -sf --connect-timeout 5 --max-time 5 "${BASE_URL}/v1/models" <<<"$CURL_CFG" >/dev/null 2>&1; then
-      echo "Service ready."
-      return 0
-    fi
+    code=$(curl "${CURL_AUTH[@]}" -s -o /dev/null -w '%{http_code}' --connect-timeout 5 --max-time 5 "${BASE_URL}/v1/models" <<<"$CURL_CFG" 2>/dev/null) || :
+    case $code in
+      2??) echo "Service ready."; return 0 ;;
+      401|403)
+        echo "ERROR: ${BASE_URL}/v1/models refused the request (HTTP ${code}); check LLM_BENCH_API_KEY" >&2
+        exit 1 ;;
+    esac
     sleep 2
   done
   echo "ERROR: Service not ready after ${retries} tries" >&2
