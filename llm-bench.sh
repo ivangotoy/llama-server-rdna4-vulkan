@@ -114,13 +114,18 @@ do_request() {
 
   # The response is untrusted server output: token counts must be plain
   # integers (they reach shell arithmetic), finish_reason is reduced to
-  # printable characters for the terminal line.
-  local prompt_tokens completion_tokens finish_reason tps
-  read -r prompt_tokens completion_tokens finish_reason < <(printf '%s' "$response" | python3 -I -c '
-import json, sys
+  # printable characters for the terminal line, the server-reported speed
+  # (llama-server timings.predicted_per_second) must be a finite number.
+  local prompt_tokens completion_tokens finish_reason server_tps tps
+  read -r prompt_tokens completion_tokens finish_reason server_tps < <(printf '%s' "$response" | python3 -I -c '
+import json, math, sys
 
 def count(v):
     return v if type(v) is int and 0 <= v < 10**9 else 0
+
+def rate(v):
+    ok = type(v) in (int, float) and math.isfinite(v) and 0 <= v < 10**7
+    return round(v, 2) if ok else None
 
 try:
     d = json.load(sys.stdin)
@@ -133,7 +138,10 @@ try:
 except Exception:
     fr = "unknown"
 fr = "".join(c for c in fr if c.isprintable() and not c.isspace())[:40] or "unknown"
-print(count(u.get("prompt_tokens")), count(u.get("completion_tokens")), fr)
+t = d.get("timings") if isinstance(d, dict) else None
+st = rate(t.get("predicted_per_second")) if isinstance(t, dict) else None
+print(count(u.get("prompt_tokens")), count(u.get("completion_tokens")), fr,
+      "null" if st is None else st)
 ')
 
   tps=0
@@ -141,17 +149,19 @@ print(count(u.get("prompt_tokens")), count(u.get("completion_tokens")), fr)
     tps=$(echo "scale=2; $completion_tokens / $elapsed_s" | bc)
   fi
 
-  printf "  [%s %2d/%d]  in=%-4s out=%-4s tok  elapsed=%-7s s  tps=%-8s  finish=%s\n" \
-    "$label" "$run_num" "$RUNS" "$prompt_tokens" "$completion_tokens" "$elapsed_s" "$tps" "$finish_reason"
+  printf "  [%s %2d/%d]  in=%-4s out=%-4s tok  elapsed=%-7s s  tps=%-8s  finish=%s  server_tps=%s\n" \
+    "$label" "$run_num" "$RUNS" "$prompt_tokens" "$completion_tokens" "$elapsed_s" "$tps" "$finish_reason" "$server_tps"
 
   if [[ "$label" != "warmup" ]]; then
     python3 -I -c '
 import json, sys
-b, run, pt, ct, ms, tps, fr = sys.argv[1:]
+b, run, pt, ct, ms, tps, fr, st = sys.argv[1:]
 print(json.dumps({"backend": b, "run": int(run), "prompt_tokens": int(pt),
                   "completion_tokens": int(ct), "elapsed_ms": int(ms),
-                  "tps": float(tps), "finish_reason": fr}, separators=(",", ":")))
-' "$BACKEND" "$run_num" "$prompt_tokens" "$completion_tokens" "$elapsed_ms" "$tps" "$finish_reason" \
+                  "tps": float(tps), "finish_reason": fr,
+                  "server_tps": None if st == "null" else float(st)},
+                 separators=(",", ":")))
+' "$BACKEND" "$run_num" "$prompt_tokens" "$completion_tokens" "$elapsed_ms" "$tps" "$finish_reason" "$server_tps" \
       >> "$RESULT_FILE"
   fi
 }
@@ -174,6 +184,9 @@ print(f"{'='*w}")
 print(f"  Output tokens  min={min(ctok)}  max={max(ctok)}  avg={statistics.mean(ctok):.1f}")
 print(f"  Elapsed   (s)  min={min(ela):.2f}  max={max(ela):.2f}  avg={statistics.mean(ela):.2f}  stdev={statistics.stdev(ela):.3f}")
 print(f"  Tok/s          min={min(tps):.1f}  max={max(tps):.1f}  avg={statistics.mean(tps):.1f}  median={statistics.median(tps):.1f}  stdev={statistics.stdev(tps):.2f}")
+st = [r["server_tps"] for r in rows if isinstance(r.get("server_tps"), (int, float))]
+if st:
+    print(f"  Server tok/s   min={min(st):.1f}  max={max(st):.1f}  avg={statistics.mean(st):.1f}  median={statistics.median(st):.1f}  ({len(st)} of {len(rows)} runs reported)")
 finishes = {}
 for r in rows:
     finishes[r["finish_reason"]] = finishes.get(r["finish_reason"], 0) + 1

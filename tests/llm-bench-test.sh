@@ -67,10 +67,12 @@ def pairs(p):
     if len(keys) != len(set(keys)):
         raise ValueError("duplicate key")
     return dict(p)
+def no_constant(c):
+    raise ValueError("not JSON: " + c)
 n = 0
 for f in sys.argv[2:]:
     for line in open(f):
-        json.loads(line, object_pairs_hook=pairs)
+        json.loads(line, object_pairs_hook=pairs, parse_constant=no_constant)
         n += 1
 sys.exit(0 if n == int(sys.argv[1]) else 1)
 PYEOF
@@ -168,6 +170,21 @@ for bad_env in LLM_BENCH_PORT=80x LLM_BENCH_WARMUP=-1 LLM_BENCH_HOST=a/b; do
   CASE_ENV=("$bad_env")
   run "env-bad-$i" "$GOOD"
   if [[ $RC -ne 0 ]] && grep -q "ERROR: ${bad_env%%=*}" "$CASE_DIR/out" && ! grep -qx curl "$CASE_DIR/events" 2>/dev/null; then ok "$bad_env is rejected"; else bad "$bad_env (rc=$RC)"; fi
+done
+
+# 11. llama-server's own speed (timings.predicted_per_second) is kept as server_tps
+run server-tps '{"usage":{"prompt_tokens":5,"completion_tokens":7},"choices":[{"finish_reason":"stop"}],"timings":{"predicted_per_second":61.234}}'
+got=$(jsonl_get '[x["server_tps"] for x in r]' 2>&1)
+if [[ $RC -eq 0 && $got == "[61.23, 61.23]" ]] && grep -q 'Server tok/s   min=61.2  max=61.2' "$CASE_DIR/out"; then ok "server_tps is recorded and summarised"; else bad "server_tps: $got (rc=$RC)"; fi
+run no-server-tps "$GOOD"
+got=$(jsonl_get '[x["server_tps"] for x in r]' 2>&1)
+if [[ $got == "[None, None]" ]] && ! grep -q 'Server tok/s' "$CASE_DIR/out"; then ok "server_tps is null when the server does not report it"; else bad "missing timings: $got"; fi
+i=0
+for v in "\"HOME[\$(touch $WORK/marker-tps)]\"" NaN 1e400 true -3; do
+  i=$((i + 1))
+  run "server-tps-bad-$i" "{\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":7},\"choices\":[{\"finish_reason\":\"stop\"}],\"timings\":{\"predicted_per_second\":$v}}"
+  got=$(jsonl_get '[x["server_tps"] for x in r]' 2>&1)
+  if [[ $got == "[None, None]" && ! -e $WORK/marker-tps ]] && jsonl_ok "$CASE_DIR"; then ok "server speed $v becomes null"; else bad "server speed $v: $got"; fi
 done
 
 echo "pass=$PASS fail=$FAIL"

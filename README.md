@@ -115,8 +115,8 @@ Example: `LLM_BENCH_HOST=192.0.2.10 LLM_BENCH_PORT=8000 bash llm-bench.sh vllm 5
 
 Output in `~/llm-bench-results/`:
 
-- `<name>_<timestamp>.jsonl`: one JSON object per measured run with `backend`, `run`, `prompt_tokens`, `completion_tokens`, `elapsed_ms`, `tps`, `finish_reason`.
-- `<name>_<timestamp>_summary.txt`: min/max/average of output tokens, elapsed time and tokens per second, plus finish reasons.
+- `<name>_<timestamp>.jsonl`: one JSON object per measured run with `backend`, `run`, `prompt_tokens`, `completion_tokens`, `elapsed_ms`, `tps`, `finish_reason`, `server_tps`. `server_tps` is the generation speed the server reports itself (llama-server's `timings.predicted_per_second`); it is `null` when the server does not report it.
+- `<name>_<timestamp>_summary.txt`: min/max/average of output tokens, elapsed time and tokens per second, the server-reported speed when present, and finish reasons.
 
 Tests (stub server, no GPU needed):
 
