@@ -13,6 +13,7 @@ unset LLM_BENCH_HOST LLM_BENCH_PORT LLM_BENCH_MODEL LLM_BENCH_MAX_TOKENS LLM_BEN
 # Stub curl: the readiness probe succeeds; a chat request appends "curl" to
 # $CASE_DIR/events, saves its arguments NUL-separated in $CASE_DIR/args and
 # prints $STUB_BODY (or fails with exit code $STUB_RC when that is set).
+# STUB_SEQ="10 20 ..." gives the Nth request that many completion tokens.
 cat > "$WORK/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 for a in "$@"; do case $a in */v1/models) exit 0 ;; esac; done
@@ -21,6 +22,11 @@ printf '%s\0' "$@" > "$CASE_DIR/args"
 if [[ -n ${STUB_RC:-} ]]; then
   echo "curl: (22) The requested URL returned error: 500" >&2
   exit "$STUB_RC"
+fi
+if [[ -n ${STUB_SEQ:-} ]]; then
+  read -ra seq <<< "$STUB_SEQ"
+  n=$(grep -c '^curl$' "$CASE_DIR/events")
+  STUB_BODY="{\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":${seq[n - 1]}},\"choices\":[{\"finish_reason\":\"stop\"}]}"
 fi
 printf '%s' "$STUB_BODY"
 EOF
@@ -35,6 +41,20 @@ for tool in date python3; do
   } > "$WORK/bin/$tool"
 done
 chmod 755 "$WORK/bin/curl" "$WORK/bin/sleep" "$WORK/bin/date" "$WORK/bin/python3"
+# With FAKE_CLOCK=1, date +%s%3N is a clock that moves 500 ms per call.
+real_date=$(command -v date)
+cat > "$WORK/bin/date" <<EOF
+#!/bin/sh
+echo date >> "\$CASE_DIR/events"
+if [ -n "\${FAKE_CLOCK:-}" ] && [ "\$1" = "+%s%3N" ]; then
+  n=\$(cat "\$CASE_DIR/clock" 2>/dev/null || echo 0)
+  n=\$((n + 500))
+  echo "\$n" > "\$CASE_DIR/clock"
+  echo "\$n"
+  exit 0
+fi
+exec '$real_date' "\$@"
+EOF
 
 PASS=0 FAIL=0
 ok()  { PASS=$((PASS + 1)); echo "ok   - $1"; }
@@ -186,6 +206,17 @@ for v in "\"HOME[\$(touch $WORK/marker-tps)]\"" NaN 1e400 true -3; do
   got=$(jsonl_get '[x["server_tps"] for x in r]' 2>&1)
   if [[ $got == "[None, None]" && ! -e $WORK/marker-tps ]] && jsonl_ok "$CASE_DIR"; then ok "server speed $v becomes null"; else bad "server speed $v: $got"; fi
 done
+
+# 12. header and summary numbers: 3 runs of 10, 20 and 30 tokens, 500 ms each
+CASE_ENV=(FAKE_CLOCK=1 LLM_BENCH_WARMUP=0 "STUB_SEQ=10 20 30")
+run summary "" llama 3
+for want in 'Runs     : 3  (+ 0 warmup discarded)' 'Model    : qwen3' 'MaxTok   : 512  |  Temp: 0  |  Seed: 42' \
+  'SUMMARY  LLAMA  (3 runs, warmup excluded)' 'Output tokens  min=10  max=30  avg=20.0' \
+  'Elapsed   (s)  min=0.50  max=0.50  avg=0.50  stdev=0.000' \
+  'Tok/s          min=20.0  max=60.0  avg=40.0  median=40.0  stdev=20.00' "Finish reasons {'stop': 3}"; do
+  if grep -qF -- "$want" "$CASE_DIR/out"; then ok "output shows: $want"; else bad "output lacks: $want (rc=$RC)"; fi
+done
+if grep -qF 'avg=40.0  median=40.0' "$CASE_DIR"/home/llm-bench-results/*_summary.txt 2>/dev/null; then ok "summary file holds the summary"; else bad "summary file"; fi
 
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]

@@ -11,6 +11,7 @@ Notable changes to `llm-bench.sh`, its tests and this write-up. The project has 
 - Changed: when a request fails, `llm-bench.sh` prints which request failed, the URL and curl's error and exit code (before, it stopped with no message).
 - Added: settings `LLM_BENCH_HOST`, `LLM_BENCH_PORT`, `LLM_BENCH_MODEL`, `LLM_BENCH_MAX_TOKENS`, `LLM_BENCH_WARMUP`, `LLM_BENCH_PROMPT`; numbers are checked to be integers in range; the defaults are the values used before.
 - Added: result field `server_tps`, the generation speed the server reports itself (llama-server `timings.predicted_per_second`), `null` when absent or not a finite number; summary line `Server tok/s`.
+- Tests: header and summary numbers checked on a fake clock.
 
 ## 2026-12-09
 
