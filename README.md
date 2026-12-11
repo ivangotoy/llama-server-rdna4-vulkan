@@ -87,6 +87,30 @@ Benchmark script: [`llm-bench.sh`](llm-bench.sh)
 
 ---
 
+## Usage
+
+```bash
+bash llm-bench.sh llama 10   # or: bash llm-bench.sh vllm 10
+```
+
+- First argument: a name for the run (`llama`, `vllm` or any label); it names the output files.
+- Second argument: measured runs (default 10). Two warmup requests run first and are not recorded.
+- The script waits for `http://localhost:8081/v1/models`, then sends each request to `/v1/chat/completions`.
+- Needs `bash`, `curl`, `python3` and `bc`.
+
+Output in `~/llm-bench-results/`:
+
+- `<name>_<timestamp>.jsonl`: one JSON object per measured run with `backend`, `run`, `prompt_tokens`, `completion_tokens`, `elapsed_ms`, `tps`, `finish_reason`.
+- `<name>_<timestamp>_summary.txt`: min/max/average of output tokens, elapsed time and tokens per second, plus finish reasons.
+
+Tests (stub server, no GPU needed):
+
+```bash
+bash tests/llm-bench-test.sh
+```
+
+---
+
 ## Results
 
 | Backend | Avg t/s | Notes |

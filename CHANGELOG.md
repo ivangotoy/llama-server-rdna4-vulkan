@@ -5,6 +5,7 @@ Notable changes to `llm-bench.sh`, its tests and this write-up. The project has 
 ## Unreleased
 
 - Added: `CHANGELOG.md`.
+- Docs: README Usage section (arguments, output files, result fields, tests).
 
 ## 2026-12-09
 
