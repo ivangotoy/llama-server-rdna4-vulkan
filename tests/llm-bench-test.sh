@@ -137,5 +137,13 @@ got=$(body_get '[b["model"], b["max_tokens"], b["stream"], b["temperature"], b["
 want="['qwen3', 512, False, 0, 42, 'You are a senior Linux s']"
 if [[ $got == "$want" ]]; then ok "request body carries model, limits and prompt"; else bad "request body: $got"; fi
 
+# 8. -h and --help print the usage and run nothing; an unknown option is an error
+for opt in -h --help; do
+  run "help$opt" "$GOOD" "$opt"
+  if [[ $RC -eq 0 ]] && grep -q '^Usage: ' "$CASE_DIR/out" && [[ ! -e $CASE_DIR/home/llm-bench-results ]]; then ok "$opt prints the usage and runs nothing"; else bad "$opt (rc=$RC)"; fi
+done
+run bad-option "$GOOD" -x
+if [[ $RC -ne 0 ]] && grep -q 'unknown option: -x' "$CASE_DIR/out" && [[ ! -e $CASE_DIR/home/llm-bench-results ]]; then ok "an unknown option is rejected"; else bad "unknown option (rc=$RC)"; fi
+
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]

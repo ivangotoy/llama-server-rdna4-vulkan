@@ -12,11 +12,23 @@ MAX_TOKENS=512
 
 PROMPT="You are a senior Linux systems engineer. Explain in detail how the Linux kernel manages memory pressure: describe the roles of kswapd, direct reclaim, OOM killer, and memory cgroups, and how they interact when a system approaches memory exhaustion. Include specific kernel tunable parameters relevant to each mechanism."
 
-if [[ -z "$BACKEND" ]]; then
-  echo "Usage: $0 <llama|vllm> [runs=10]"
-  echo "  Ensure the target service is running on :${PORT} before calling this."
-  exit 1
-fi
+usage() {
+  cat <<EOF
+Usage: $0 <llama|vllm|NAME> [runs=10]
+       $0 -h | --help
+
+Sends warmup requests and then RUNS measured chat requests to an
+OpenAI-compatible server on http://localhost:${PORT} and writes the
+results to ${OUT_DIR}/NAME_<timestamp>.jsonl plus a summary file.
+Start the server before running this.
+EOF
+}
+
+case "$BACKEND" in
+  -h|--help) usage; exit 0 ;;
+  -*) echo "ERROR: unknown option: $BACKEND" >&2; usage >&2; exit 2 ;;
+  "") usage; exit 1 ;;
+esac
 
 # The request body is built once, before any timing, with json.dumps.
 BODY=$(python3 -I -c '
