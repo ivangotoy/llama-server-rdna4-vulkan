@@ -31,7 +31,7 @@ import json, math, statistics, sys
 
 def load(path):
     tps, names = [], set()
-    with open(path) as fh:
+    with open(path, encoding="utf-8", errors="replace") as fh:
         for n, line in enumerate(fh, 1):
             if not line.strip():
                 continue

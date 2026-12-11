@@ -58,5 +58,11 @@ if [[ $RC -eq 1 && $OUT == Usage:* ]]; then ok "three arguments print the usage"
 compare "$WORK" "$WORK/b.jsonl"
 if [[ $RC -ne 0 && $OUT == *"cannot read"* ]]; then ok "a directory is an error"; else bad "directory: $OUT"; fi
 
+
+# 9. a file with invalid UTF-8 is reported as a bad line, not a Python error
+printf '\xff\xfe{"tps":1}\n' > "$WORK/bin.jsonl"
+compare "$WORK/a.jsonl" "$WORK/bin.jsonl"
+if [[ $RC -ne 0 && $OUT == *"bin.jsonl:1: not an llm-bench.sh result line"* && $OUT != *Traceback* ]]; then ok "invalid UTF-8 is a bad line"; else bad "invalid UTF-8: $OUT"; fi
+
 echo "pass=$PASS fail=$FAIL"
 [[ $FAIL -eq 0 ]]
